@@ -32,7 +32,7 @@ import {
     isUser,
     langEn,
     stripPetal
-} from './core.js?v=0410';
+} from './core.js?v=0411';
 import {
     DAY,
     clockOf as fmt,
@@ -45,7 +45,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0410';
+} from './time.js?v=0411';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -1562,8 +1562,8 @@ const translations = new Map();
 const hashText = x => String(Array.from(String(x || '')).reduce((n, ch) => Math.imul(n ^ ch.charCodeAt(0), 16777619), -2128831035));
 // 답 끝난 뒤 따로 번역한 글 (메시지에 저장, 스와이프마다 따로)
 const storedTr = m => {
-    const x = m?.extra?.mx_tr, body = parse(m?.mes).body;
-    return x && x.h === hashText(body) && x.lang === c.outLang ? x.text : '';
+    const x = m?.extra?.mx_tr;
+    return x && x.lang === c.outLang && x.h === hashText(parse(m.mes).body) ? x.text : '';
 };
 const autoTr = new Set();
 async function translateReply(id) {

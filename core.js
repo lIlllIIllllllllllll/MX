@@ -9,7 +9,7 @@ import {
     skipTo,
     holiday,
     repeatsOn
-} from './time.js?v=0410';
+} from './time.js?v=0411';
 export {
     dateOf,
     toMin
@@ -771,6 +771,13 @@ export function apply(s, c, d, at = null) {
                     p.ex ??= {};
                     p.ex[g.n] = clamp((p.ex[g.n] ?? 50) + Math.round(clamp(num(x.ex[g.n]), -20, 20) * rate(c.speed)), 0, 100);
                 }
+        // 기분을 effect 대신 mood로 적어 오면: 20 이하는 변화량, 그보다 크면 지금 기분 값으로 본다
+        const md = num(x.mood);
+        if (c.moods && Number.isFinite(md) && md) {
+            const old = moodOf(p, s.now), step = Math.abs(md) <= 20 ? Math.round(md * rate(c.speed)) : clamp(clamp(md, 0, 100) - old, -20, 20);
+            p.mood = clamp((Number(p.mood) || 0) + step, -100, 200);
+            p.delta.mood = (p.delta.mood || 0) + moodOf(p, s.now) - old;
+        }
         if (c.moods)
             for (const v of many(x.effect).slice(0, 3)) {
                 const [name, reason, length, pts] = arr(v);
