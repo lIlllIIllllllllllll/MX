@@ -801,12 +801,13 @@ body.sp-layout #chat .mes[is_user="true"] .mes_text {
 }
 
 @media (max-width:720px) {
+    /* 휴대폰 : 입력창 바로 위에 뜨는 판, 양옆을 꽉 채우고 입력창은 가리지 않는다 */
     #sp-root {
-        bottom: 0;
-        top: auto;
-        height: 70dvh;
+        left: 4px;
         right: 4px;
-        width: min(365px,98vw);
+        width: auto;
+        max-height: calc(100dvh - var(--mx-form-h,56px) - var(--topBarBlockSize,40px) - 14px);
+        height: auto;
     }
 
     #sp-buttons button,
@@ -3142,7 +3143,7 @@ body.sp-live #nonQRFormItems #send_textarea {
 
 @media (max-width:720px) {
     #sp-root {
-        top: 100dvh;
+        top: calc(100dvh - var(--mx-form-h,56px) - 4px);
         bottom: auto;
         transform: translateY(-100%);
     }

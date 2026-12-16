@@ -33,7 +33,7 @@ import {
     langEn,
     stripPetal,
     logCash
-} from './core.js?v=0419';
+} from './core.js?v=0420';
 import {
     DAY,
     clockOf as fmt,
@@ -46,7 +46,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0419';
+} from './time.js?v=0420';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -1577,12 +1577,20 @@ const storedTr = m => {
     return x && x.lang === c.outLang && x.h === hashText(parse(m.mes).body) ? x.text : '';
 };
 const autoTr = new Set();
+// 이미 그 언어로 쓴 답은 번역하지 않는다 (번역 요청 한 번 아끼기)
+function sameLang(text, lang) {
+    const t = String(text).replace(/<[^>]*>|\*|["“”]/g, ''), all = (t.match(/\p{L}/gu) || []).length;
+    if (all < 2)
+        return true;
+    const share = re => (t.match(re) || []).length / all;
+    return lang === '한국어' ? share(/[가-힣]/g) > 0.6 : lang === '日本語' ? share(/[\u3040-\u30ff]/g) > 0.2 : lang === 'English' ? share(/[a-z]/gi) > 0.9 : false;
+}
 async function translateReply(id) {
     const m = ctx().chat?.[id];
     if (!m || m.is_user || m.is_system || !c.translate || c.trWhen === '답과 함께' || !active() || !s.start)
         return;
     const r = parse(m.mes);
-    if (r.data.ko || storedTr(m) || !r.body.trim())
+    if (r.data.ko || storedTr(m) || !r.body.trim() || sameLang(r.body, c.outLang))
         return;
     const chatAt = activeChat, job = chatAt + '/' + id + '/' + hashText(r.body);
     if (autoTr.has(job))
@@ -1709,6 +1717,10 @@ function moreHint() {
 }
 
 function notePopup() {
+    // 휴대폰에서 상태창이 입력창을 가리지 않게 입력창 높이를 알려 둔다
+    const form = $('send_form');
+    if (form)
+        document.body.style.setProperty('--mx-form-h', form.offsetHeight + 'px');
     pop.hidden = !editor || !active() || !s.start;
     if (pop.hidden)
         return;
