@@ -32,7 +32,7 @@ import {
     isUser,
     langEn,
     stripPetal
-} from './core.js?v=046';
+} from './core.js?v=047';
 import {
     DAY,
     clockOf as fmt,
@@ -45,7 +45,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=046';
+} from './time.js?v=047';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -1461,7 +1461,10 @@ function transSettings() {
     return box('<h3>번역</h3>' + select('번역 방식', 'engine', engines.includes(c.engine) ? c.engine : '무료 번역', engines) + sub + select('입력 →', 'inLang', c.inLang, languages) + select('답변 →', 'outLang', c.outLang, languages) + select('입력 처리', 'replaceMode', c.replaceMode, [
         '미리보기',
         '바로 교체'
-    ]) + toggle('교체 전 비용 확인', 'warnTr', c.warnTr) + toggle('답변 번역 버튼', 'manualTr', c.manualTr) + toggle('답이 끝나면 자동 번역', 'translate', c.translate) + toggle('번역 먼저 보기', 'trFirst', c.trFirst) + input('이름·용어 지침', 'c.gloss', c.gloss) + '<small>‘자동 번역’은 본편 답을 다 받은 뒤 위의 번역 방식으로 따로 번역해요. 무료 번역이면 비용이 없어요.</small>' + b('undoTr', '입력 원문 복원'));
+    ]) + toggle('교체 전 비용 확인', 'warnTr', c.warnTr) + toggle('답변 번역 버튼', 'manualTr', c.manualTr) + toggle('답 자동 번역', 'translate', c.translate) + select('번역 시점', 'trWhen', c.trWhen, [
+        '답 끝난 뒤',
+        '답과 함께'
+    ]) + toggle('번역 먼저 보기', 'trFirst', c.trFirst) + input('이름·용어 지침', 'c.gloss', c.gloss) + '<small>‘답 끝난 뒤’는 답을 받은 뒤 위의 번역 방식으로 따로 번역해요(무료 번역이면 비용 없음). ‘답과 함께’는 AI가 답 쓸 때 번역도 같이 써서 따로 부르지 않는 대신 답이 길어져요.</small>' + b('undoTr', '입력 원문 복원'));
 }
 
 async function convertText(text, lang) {
@@ -1565,7 +1568,7 @@ const storedTr = m => {
 const autoTr = new Set();
 async function translateReply(id) {
     const m = ctx().chat?.[id];
-    if (!m || m.is_user || m.is_system || !c.translate || !c.enabled || legacy())
+    if (!m || m.is_user || m.is_system || !c.translate || c.trWhen === '답과 함께' || !c.enabled || legacy())
         return;
     const r = parse(m.mes);
     if (r.data.ko || storedTr(m) || !r.body.trim())

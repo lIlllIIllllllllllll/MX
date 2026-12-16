@@ -9,7 +9,7 @@ import {
     skipTo,
     holiday,
     repeatsOn
-} from './time.js?v=046';
+} from './time.js?v=047';
 export {
     dateOf,
     toMin
@@ -29,6 +29,7 @@ export const defaults = {
     quality: 82,
     engine: '무료 번역',
     freeTr: '구글',
+    trWhen: '답 끝난 뒤',
     trProfile: '',
     inLang: 'English',
     outLang: '한국어',
@@ -349,6 +350,8 @@ export function prompt(s, c, ooc, pass, dice, recent) {
         }[c.imp]);
     if (c.cai)
         out.push('Treat the latest user input as a private note, not final text. Begin the reply with <me>…</me>: rewrite that input as the user character\'s attempted words and actions in fluent prose, in your own wording rather than copied, adding nothing they did not intend. Then write the others reacting in close novel prose. Stop before the user reacts again. No forced question.');
+    if (c.translate && c.trWhen === '답과 함께')
+        out.push('Include ' + (langEn[c.outLang] || c.outLang) + ' translation in ko below' + (c.cai ? ', using the same <me> boundary' : '') + '.');
     out.push(...secretLines(s));
     const schema = [];
     if (c.auto) {
@@ -367,6 +370,8 @@ export function prompt(s, c, ooc, pass, dice, recent) {
         schema.push('revealed:[ids of Secrets that came out openly in this reply]');
     if (c.quick && c.choices)
         schema.push('choices:' + c.choices + ' next actions for the user, written in Korean, as [["safe"|"risky"|"costly",text]]');
+    if (c.translate && c.trWhen === '답과 함께')
+        schema.push('ko:' + (langEn[c.outLang] || c.outLang) + ' story');
     if (schema.length)
         out.push('Finish with one hidden comment, <!--PETAL ⟨valid JSON object⟩-->. Only changed keys. No recap. ' + schema.join('; '));
     return out.filter(Boolean).join('\n');
