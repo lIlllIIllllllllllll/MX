@@ -32,7 +32,7 @@ import {
     isUser,
     langEn,
     stripPetal
-} from './core.js?v=0412';
+} from './core.js?v=0413';
 import {
     DAY,
     clockOf as fmt,
@@ -45,7 +45,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0412';
+} from './time.js?v=0413';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',

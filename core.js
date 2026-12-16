@@ -9,7 +9,7 @@ import {
     skipTo,
     holiday,
     repeatsOn
-} from './time.js?v=0412';
+} from './time.js?v=0413';
 export {
     dateOf,
     toMin
@@ -595,7 +595,7 @@ export function addFoundSecret(s, v) {
         const x = {
             id: nextSecretId(s),
             text,
-            owner: pair[1],
+            owner: sameName(s, pair[1]),
             kind: '둘만',
             when: '직접 공개',
             signs: [],
@@ -612,7 +612,7 @@ export function addFoundSecret(s, v) {
     const x = {
         id: nextSecretId(s),
         text,
-        owner: /^(전역|세계|world)$/i.test(owner) ? '전역' : owner,
+        owner: /^(전역|세계|world)$/i.test(owner) ? '전역' : owner === '나' ? owner : sameName(s, owner),
         kind: '비밀',
         when: '직접 공개',
         signs: splitSigns(v[2]).filter(w => !names.includes(flat(w))),
@@ -632,7 +632,14 @@ export function parse(raw) {
     let data = {}, bad = false;
     for (const x of all)
         try {
-            const obj = JSON.parse(x[1]);
+            // 끝에 쉼표가 남는 흔한 실수는 고쳐서 읽는다
+            const src = x[1].trim();
+            let obj;
+            try {
+                obj = JSON.parse(src);
+            } catch {
+                obj = JSON.parse(src.replace(/,\s*([}\]])/g, '$1'));
+            }
             if (obj && typeof obj === 'object' && !Array.isArray(obj))
                 Object.assign(data, obj);
         } catch {
