@@ -9,7 +9,7 @@ import {
     skipTo,
     holiday,
     repeatsOn
-} from './time.js?v=041';
+} from './time.js?v=042';
 export {
     dateOf,
     toMin
@@ -259,7 +259,7 @@ export function rules(s) {
     ].filter(Boolean).join(' ');
 }
 // 지금 상태를 영어 한 덩어리로. 사람 쪽 값(이름, 장소, 일정 제목)은 적힌 그대로 보낸다.
-function stateLines(s, c) {
+function stateLines(s, c, recent) {
     const now = dateOf(s.now), cycle = cycleDay(s, now), hol = c.holidays && holiday(now);
     const routines = c.plan ? (s.routines || []).filter(r => repeatsOn(r, now)).map(r => [partEn[r.part], r.title].filter(Boolean).join(' ')) : [];
     const when = d => {
@@ -291,6 +291,9 @@ function stateLines(s, c) {
             continue;
         if (i > 0 && s.mode === 1 && !s.picks[1].includes(i - 1))
             continue;
+        // 자유 모드에서는 주인공과 최근 대화에 나온 인물, 방금 변화가 있던 인물만 보낸다 (안 나온 인물까지 매번 보내면 토큰만 쓴다)
+        if (i > 1 && s.mode === 0 && recent != null && !String(recent).includes(s.names[i - 1]) && !Object.keys(p.delta || {}).length && !feelings(p, s.now).length)
+            continue;
         const feel = c.moods ? feelings(p, s.now).map(x => x.name) : [];
         const bits = [
             p.wear ? 'wearing ' + p.wear : '',
@@ -315,8 +318,8 @@ function noteLines(s, c) {
         keep.length ? 'Standing notes: ' + [...new Set(keep)].join(' / ') : ''
     ].filter(Boolean);
 }
-export function prompt(s, c, ooc, pass, dice) {
-    const base = stateLines(s, c), notes = noteLines(s, c);
+export function prompt(s, c, ooc, pass, dice, recent) {
+    const base = stateLines(s, c, recent), notes = noteLines(s, c);
     if (ooc)
         return [
             '[OOC only. Pause the story. No state update.]',
@@ -369,7 +372,7 @@ export function prompt(s, c, ooc, pass, dice) {
     if (c.translate)
         schema.push('ko:' + (langEn[c.outLang] || c.outLang) + ' story');
     if (schema.length)
-        out.push('Finish with one hidden <!--PETAL {...}--> valid JSON. Only changed keys. No recap. ' + schema.join('; '));
+        out.push('Finish with one hidden comment, <!--PETAL ⟨valid JSON object⟩-->. Only changed keys. No recap. ' + schema.join('; '));
     return out.filter(Boolean).join('\n');
 }
 // 비밀 : 내용은 본편에 보내되 누가 아는지, 어디까지 티 내는지, 추궁받으면 어떻게 하는지를 함께 적는다
@@ -381,7 +384,11 @@ export function tidyState(s) {
         ]) {
         p.ex ??= {};
         p.body ??= '';
+        p.why ??= {};
+        p.delta ??= {};
+        p.effects = Array.isArray(p.effects) ? p.effects : [];
     }
+    s.turns ??= s.seen?.length || 0;
     s.times ??= [];
     s.issues ??= [];
     s.routines ??= [];
@@ -600,14 +607,15 @@ export function addFoundSecret(s, v) {
     s.secrets.push(x);
     return x;
 }
+// 이어 쓰기로 상태 블록이 둘 이상 붙으면 뒤의 값이 앞을 덮는다
 export function parse(raw) {
-    const text = String(raw || ''), m = text.match(/<!--\s*PETAL\s*([\s\S]*?)-->/i);
+    const text = String(raw || ''), all = [...text.matchAll(/<!--\s*PETAL\s*([\s\S]*?)-->/ig)], m = all[0];
     let data = {}, bad = false;
-    if (m)
+    for (const x of all)
         try {
-            const obj = JSON.parse(m[1]);
+            const obj = JSON.parse(x[1]);
             if (obj && typeof obj === 'object' && !Array.isArray(obj))
-                data = obj;
+                Object.assign(data, obj);
         } catch {
             bad = true;
         }
@@ -649,6 +657,8 @@ export function addEvent(s, when, part, title, at = null) {
     s.events.push(x);
     return x;
 }
+// 지난 답에 남은 상태 블록은 AI에 다시 보낼 필요가 없다 (번역까지 들어 있어 길다)
+export const stripPetal = t => typeof t === 'string' ? t.replace(/<!--\s*PETAL\s*\{[\s\S]*?-->/gi, '') : t;
 const many = v => Array.isArray(v) && Array.isArray(v[0]) ? v : [v];
 export function apply(s, c, d, at = null) {
     const arr = v => Array.isArray(v) ? v : [];

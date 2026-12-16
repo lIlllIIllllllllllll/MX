@@ -83,7 +83,8 @@ export function parseWhen(text, now) {
     }
     const ko = t.match(/([일월화수목금토])요일/), en = t.match(/\b(sun|mon|tue|wed|thu|fri|sat)(?:day|s|sday|nesday|rsday|urday|r|rs)?\b/);
     const wd = ko ? WEEK.indexOf(ko[1]) : en ? WEEK_EN.indexOf(en[1]) : -1;
-    const weeks = /다다음\s*주|week after next/.test(t) ? 2 : /다음\s*주|담\s*주|next/.test(t) ? 1 : 0;
+    // 'next month', 'next year'의 next는 주가 아니다
+    const weeks = /다다음\s*주|week after next/.test(t) ? 2 : /다음\s*주|담\s*주|next\s+(?:week|sun|mon|tue|wed|thu|fri|sat)/.test(t) ? 1 : 0;
     const monday = today - (weekday(today) + 6) % 7 * DAY;
     if (wd >= 0) {
         if (weeks) return hit(monday + (weeks * 7 + (wd + 6) % 7) * DAY);

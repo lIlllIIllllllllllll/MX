@@ -30,8 +30,9 @@ import {
     bagItem,
     bagText,
     isUser,
-    langEn
-} from './core.js?v=041';
+    langEn,
+    stripPetal
+} from './core.js?v=042';
 import {
     DAY,
     clockOf as fmt,
@@ -44,7 +45,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=041';
+} from './time.js?v=042';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -159,6 +160,8 @@ function remember(reason) {
 function clear() {
     ctx().setExtensionPrompt(key, '', 1, 1, false, 0);
 }
+// 최근 몇 개의 글과 지금 입력창 : 이 안에 이름이 나온 인물만 상태를 보낸다
+const recentText = () => [...(ctx().chat || []).slice(-6).map(x => x?.mes || ''), $('send_textarea')?.value || ''].join('\n');
 const hint = () => moreHint();
 
 function commit() {
@@ -302,16 +305,18 @@ async function ask() {
     }
     let msg = '이렇게 바꿀까?';
     if (!Object.keys(data).length) {
-        if (!confirm('현재 AI 연결로 1회 요청해요. 현재 대화 문맥과 상태가 포함될 수 있어요. 계속할까요?'))
+        if (!confirm('지금 연결된 AI에 1회 요청해요. 대화 기록은 빼고 지금 수치와 질문만 보내요. 계속할까요?'))
             return;
         const h = helper = { waiting: true };
         busy = true;
         render();
         try {
-            const out = await ctx().generateQuietPrompt({
-                quietPrompt: 'You are a small helper inside a roleplay state tracker. Answer the request briefly and kindly in Korean. Propose only the changes the user clearly asked for, as final values, using these keys: ' + Object.keys(values).join(', ') + '. Return JSON only: {"say":"answer in Korean","edits":{"key":value}}. Character: ' + who + '. Current values: ' + JSON.stringify(values) + '. Request: ' + q,
-                skipWIAN: true
-            });
+            // 채팅 기록을 통째로 보내지 않도록 짧은 단독 요청으로 부른다
+            const out = String(await ctx().generateRaw({
+                systemPrompt: 'You are a small helper inside a roleplay state tracker. Answer the request briefly and kindly in Korean. Propose only the changes the user clearly asked for, as final values, using these keys: ' + Object.keys(values).join(', ') + '. Return JSON only: {"say":"answer in Korean","edits":{"key":value}}.',
+                prompt: 'Character: ' + who + '\nCurrent values: ' + JSON.stringify(values) + '\nRequest: ' + q,
+                trimNames: false
+            }) ?? '');
             const r = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1));
             data = r.edits || {};
             msg = cut(r.say, 450) || msg;
@@ -443,7 +448,7 @@ const left = n => n >= 1440 ? Math.round(n / 1440) + '일 남음' : n >= 60 ? Ma
 
 function moods(p) {
     let list = p.effects.filter(e => e.until > s.now);
-    if (person < 0 && s.cycle && s.now >= toMin(s.cycle) && Math.floor((s.now - toMin(s.cycle)) / 1440) % s.interval < s.days)
+    if (person < 0 && cycleDay(s, dateOf(s.now)))
         list = [
             ...list,
             {
@@ -977,8 +982,7 @@ function page() {
             money: '지갑 · 가방',
             music: '추천 음악',
             quick: '선택지 · 주사위',
-            assistant: '비서',
-            translate: '한국어 번역 추가'
+            assistant: '도우미 고양이'
         }).map(([k, n]) => toggle(n, k, c[k])).join('') + select('선택지', 'choices', String(c.choices), [
             '0',
             '3',
@@ -1444,7 +1448,10 @@ async function convertText(text, lang) {
         if (!pf || !svc)
             throw Error();
         // 답 길이는 지금 프리셋의 응답 길이를 따른다
-        const max = Number(pf.api === 'openai' || !pf.api ? ctx().chatCompletionSettings?.openai_max_tokens : $('amount_gen')?.value) || Number(ctx().chatCompletionSettings?.openai_max_tokens) || Number($('amount_gen')?.value);
+        // 프로필이 채팅 방식(Claude, OpenRouter 등 포함)인지 글 완성 방식인지에 따라 해당 프리셋 값을 쓴다
+        const kind = ctx().CONNECT_API_MAP?.[pf.api]?.selected, chatApi = kind ? kind === 'openai' : pf.api === 'openai' || !pf.api;
+        const chatMax = Number(ctx().chatCompletionSettings?.openai_max_tokens), textMax = Number($('amount_gen')?.value);
+        const max = (chatApi ? chatMax : textMax) || chatMax || textMax;
         const out = await svc.sendRequest(pf.id, [
             {
                 role: 'system',
@@ -1567,11 +1574,12 @@ function extraPage() {
 }
 
 function moreHint() {
-    const turns = s.seen.length, skip = c.freq === '두 턴마다' && turns % 2 || c.freq === '세 턴마다' && turns % 3;
+    // s.seen은 50개에서 멈추므로 턴 수는 따로 센다
+    const turns = s.turns || 0, skip = c.freq === '두 턴마다' && turns % 2 || c.freq === '세 턴마다' && turns % 3;
     const text = prompt(s, skip ? {
         ...c,
         quick: false
-    } : c, ooc, pass, dice);
+    } : c, ooc, pass, dice, recentText());
     if (ooc)
         return text;
     const to = s.recipient || s.names[0] || 'the other character', sms = langEn[c.smsLang];
@@ -1610,7 +1618,7 @@ function selectFeedback() {
     const tool = element('mx-range');
     tool.hidden = true;
     document.body.append(tool);
-    document.addEventListener('mouseup', e => {
+    const check = e => {
         if (tool.contains(e.target))
             return;
         tool.hidden = true;
@@ -1620,7 +1628,7 @@ function selectFeedback() {
         if (!sel.rangeCount || sel.isCollapsed)
             return;
         const range = sel.getRangeAt(0).cloneRange(), el = range.commonAncestorContainer;
-        if (!(el.nodeType === 1 ? el : el.parentElement)?.closest('#chat .mes_text,#chat .sp-story p,#chat .mx-output'))
+        if (!(el.nodeType === 1 ? el : el.parentElement)?.closest('#chat .mes_text,#chat .sp-story .sp-text,#chat .mx-output'))
             return;
         const quote = sel.toString().trim().slice(0, 1200);
         if (!quote)
@@ -1647,7 +1655,10 @@ function selectFeedback() {
             notePopup();
             sel.removeAllRanges();
         };
-    });
+    };
+    document.addEventListener('mouseup', check);
+    // 휴대폰은 길게 눌러 고른 뒤 손을 떼야 선택이 정해진다
+    document.addEventListener('touchend', e => setTimeout(() => check(e), 350));
 }
 const fixedHoliday = date => c.holidays ? holiday(date) : '';
 const routineOn = date => s.routines.filter(r => repeatsOn(r, date));
@@ -1788,15 +1799,6 @@ async function act(e) {
         decorate();
         return;
     }
-    if (a === 'fold') {
-        if (activeChat) {
-            c.folded = fold = true;
-            config();
-        } else
-            welcome = false;
-        render();
-        return;
-    }
     if (a === 'more') {
         more = !more;
         render();
@@ -1874,7 +1876,7 @@ async function act(e) {
         return;
     }
     if (a === 'saveNote') {
-        const n = window.prompt('작가 노트 이름');
+        const n = window.prompt('지시 묶음 이름');
         if (n && s.notes.join('').trim()) {
             c.presets.push({
                 n: cut(n),
@@ -1950,7 +1952,10 @@ async function act(e) {
         const link = document.createElement('a');
         link.href = URL.createObjectURL(new Blob([JSON.stringify({
                 version: 1,
-                s,
+                s: {
+                    ...s,
+                    before: undefined
+                },
                 c
             })], { type: 'application/json' }));
         link.download = '미트볼 X-' + dateOf(s.now) + '.json';
@@ -2247,6 +2252,8 @@ function undraw(box) {
 function drawMessage(box, m, seen) {
     const el = box.querySelector('.mes_text'), {data, parts, body} = parse(m.mes), translated = cut(data.ko, 20000), split = c.cai && parts, d = drawn.get(box);
     if (split || translated || c.hide && seen) {
+        // 입력 접기만 할 때는 원래 답(실리태번이 꾸민 글)을 그대로 두고 버튼만 붙인다
+        const own = !!(split || translated);
         const panel = element('');
         panel.removeAttribute('id');
         panel.className = 'sp-story sp-ui';
@@ -2257,31 +2264,42 @@ function drawMessage(box, m, seen) {
                 parts,
                 body
             };
-            for (const [who, text] of c.cai && r.parts ? [
-                    [
-                        ctx().name1,
-                        r.parts[1]
-                    ],
-                    [
-                        m.name,
-                        r.parts[2]
-                    ]
-                ] : [[
-                        '',
-                        r.body
-                    ]]) {
-                const part = document.createElement('div');
+            const list = c.cai && r.parts ? [
+                [
+                    ctx().name1,
+                    r.parts[1]
+                ],
+                [
+                    m.name,
+                    r.parts[2]
+                ]
+            ] : [[
+                    '',
+                    r.body
+                ]];
+            list.forEach(([who, text], i) => {
+                const part = document.createElement('div'), mine = !!who && i === 0;
                 if (who) {
                     const n = document.createElement('b');
                     n.textContent = who;
                     part.append(n);
-                    part.className = who === ctx().name1 ? 'sp-mine' : 'sp-theirs';
+                    part.className = mine ? 'sp-mine' : 'sp-theirs';
                 }
-                const p = document.createElement('p');
-                p.textContent = text;
+                // 실리태번이 원래 글에 하는 꾸밈(*행동*, 따옴표 색 등)을 그대로 쓴다. 못 쓰면 글자 그대로
+                const p = document.createElement('div');
+                p.className = 'sp-text';
+                try {
+                    const html = ctx().messageFormatting?.(String(text ?? ''), who || m.name, false, mine, Number(box.getAttribute('mesid')));
+                    if (typeof html !== 'string')
+                        throw Error();
+                    p.innerHTML = html;
+                    p.classList.add('sp-fmt');
+                } catch {
+                    p.textContent = text;
+                }
                 part.append(p);
                 panel.append(part);
-            }
+            });
             if (translated) {
                 panel.ondblclick = () => draw(!useTr);
                 const a = document.createElement('button');
@@ -2291,7 +2309,7 @@ function drawMessage(box, m, seen) {
             }
             if (hide) {
                 const a = document.createElement('button');
-                a.textContent = '입력 메모 보기 / 접기';
+                a.textContent = '내 입력 보기 · 접기';
                 a.onclick = () => prevBox.classList.toggle('sp-hidden');
                 panel.append(a);
             }
@@ -2300,10 +2318,19 @@ function drawMessage(box, m, seen) {
             prevBox.classList.add('sp-hidden');
             d.hidden = prevBox;
         }
-        draw(!!translated && c.trFirst);
-        el.classList.add('sp-original');
-        el.after(panel);
-        d.panel = panel;
+        if (own) {
+            draw(!!translated && c.trFirst);
+            el.classList.add('sp-original');
+        } else if (hide) {
+            const a = document.createElement('button');
+            a.textContent = '내 입력 보기 · 접기';
+            a.onclick = () => prevBox.classList.toggle('sp-hidden');
+            panel.append(a);
+        }
+        if (panel.childElementCount) {
+            el.after(panel);
+            d.panel = panel;
+        }
     }
     if (c.manualTr && !data.ko)
         addTranslateButton(box, m);
@@ -2333,6 +2360,11 @@ function decorateNow() {
         });
         drawMessage(box, m, seen.has(id));
     }
+    // 답이 지워져 짝을 잃은 '접힌 입력'은 다시 보이게 한다
+    const kept = new Set([...document.querySelectorAll('#chat .mes[mesid]')].map(x => drawn.get(x)?.hidden).filter(Boolean));
+    for (const x of document.querySelectorAll('#chat .mes.sp-hidden'))
+        if (!kept.has(x))
+            x.classList.remove('sp-hidden');
 }
 let decorateTimer;
 
@@ -2376,7 +2408,7 @@ function setup() {
     };
     on('CHAT_CHANGED', load);
     on('GENERATION_AFTER_COMMANDS', (type, opts, dry) => {
-        if (!active() || !s.start || busy || dry || [
+        if (!active() || !s.start || dry || [
                 'quiet',
                 'impersonate'
             ].includes(type) || opts?.quiet_prompt) {
@@ -2402,10 +2434,16 @@ function setup() {
         const token = id + '/' + hash;
         if (s.seen.includes(token))
             return;
-        if (s.lastId === Number(id) && prev && s.trail[0] === '답 ' + id)
-            s = structuredClone(prev);
+        // 같은 답을 다시 뽑으면(스와이프 · 재생성) 그 답 전 상태로 돌린 뒤 새 답을 적용한다.
+        // 전 상태는 대화에 함께 저장해서 새로고침한 뒤에도 두 번 적용되지 않는다. 그 사이 직접 고친 게 있으면 건드리지 않는다.
+        if (s.lastId === Number(id) && s.before && s.trail[0] === '답 ' + id)
+            s = structuredClone(s.before);
         remember('답 ' + id);
-        const changes = parse(m.mes).data;
+        s.before = structuredClone({
+            ...s,
+            before: undefined
+        });
+        const reply = parse(m.mes), changes = reply.data;
         if (Array.isArray(changes.people))
             for (const x of changes.people) {
                 if (!x || typeof x !== 'object')
@@ -2416,7 +2454,7 @@ function setup() {
                     ]))
                     x.name = '나';
             }
-        const reply = parse(m.mes), last = ctx().chat.slice(0, Number(id)).findLast(x => x.is_user)?.mes || '';
+        const last = ctx().chat.slice(0, Number(id)).findLast(x => x.is_user)?.mes || '';
         const leaks = findLeaks(s, reply.body + '\n' + cut(changes.ko, 20000), last);
         for (const x of s.secrets)
             x.back = false;
@@ -2474,6 +2512,7 @@ function setup() {
         else if (found)
             tell((found.kind === '둘만' ? '둘만 아는 일을 적어 뒀어요 · ' : '새 비밀을 찾아 넣었어요 · ') + found.owner);
         s.lastId = Number(id);
+        s.turns = (s.turns || 0) + 1;
         s.seen = [
             ...s.seen.slice(-49),
             token
@@ -2496,9 +2535,28 @@ function setup() {
             'MESSAGE_SWIPED',
             'MESSAGE_UPDATED',
             'MESSAGE_EDITED',
+            'MESSAGE_DELETED',
             'MORE_MESSAGES_LOADED'
         ])
         on(event, () => decorate(60));
+    // 지난 답에 붙은 상태 블록(번역 포함)을 AI에 보내기 직전에 빼서 토큰을 아낀다. 저장된 대화는 그대로다.
+    const live = () => c?.enabled && !legacy();
+    on('CHAT_COMPLETION_PROMPT_READY', data => {
+        if (!live() || !Array.isArray(data?.chat))
+            return;
+        for (const x of data.chat) {
+            if (typeof x?.content === 'string')
+                x.content = stripPetal(x.content);
+            else if (Array.isArray(x?.content))
+                for (const part of x.content)
+                    if (typeof part?.text === 'string')
+                        part.text = stripPetal(part.text);
+        }
+    });
+    on('GENERATE_AFTER_COMBINE_PROMPTS', data => {
+        if (live() && typeof data?.prompt === 'string')
+            data.prompt = stripPetal(data.prompt);
+    });
     on('APP_READY', load);
     load();
     initPanels();

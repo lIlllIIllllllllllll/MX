@@ -676,42 +676,49 @@ body.sp-layout #chat .mes[is_user="true"] .mes_text {
 
 .sp-story {
     display: grid;
-    gap: 12px;
-    padding: 8px;
-    white-space: pre-wrap;
+    gap: 14px;
     font-size: var(--sp-size);
-    line-height: 1.8;
+    line-height: 1.86;
 }
 
-.sp-story p {
-    margin: 4px 0;
-    padding: 10px 14px;
-    border-radius: 4px 16px 16px;
-    background: var(--soft);
+/* 글은 상자 없이 채팅 칸에 바로 · 실리태번이 꾸민 글이면 그 모양을 따른다 */
+.sp-story .sp-text {
+    white-space: pre-wrap;
 }
 
-.sp-story>div {
-    max-width: 90%;
+.sp-story .sp-text.sp-fmt {
+    white-space: normal;
 }
 
+.sp-story .sp-text.sp-fmt p {
+    margin: 0 0 .9em;
+}
+
+.sp-story .sp-text.sp-fmt p:last-child {
+    margin-bottom: 0;
+}
+
+/* CAI형의 내 몫 : 따로 상자 없이 왼쪽 선으로만 구분 */
 .sp-story .sp-mine {
-    justify-self: end;
+    padding-left: 12px;
+    border-left: 3px solid color-mix(in srgb,var(--berry) 55%,transparent);
+    opacity: .88;
 }
 
-.sp-story .sp-mine b {
+.sp-story b {
     display: block;
-    text-align: right;
-}
-
-.sp-story .sp-mine p {
-    background: var(--berry);
-    color: var(--paper);
-    border-radius: 16px 4px 16px 16px;
+    font-size: 12px;
+    opacity: .7;
+    margin-bottom: 2px;
 }
 
 .sp-story button {
-    font-size: 12px;
+    font-size: 11px;
     justify-self: start;
+    border: 0;
+    padding: 0;
+    opacity: .68;
+    background: none;
 }
 
 @media (min-width:1080px) {
@@ -1195,35 +1202,11 @@ body.sp-live #send_textarea {
 
 #chat .sp-story {
     grid-template-columns: minmax(0,1fr);
-    padding: 12px 18px;
-    gap: 20px;
 }
 
-#chat .sp-story>div {
-    justify-self: start;
-    max-width: 78%;
-    line-height: 1.8;
-}
-
-#chat .sp-story>div.sp-mine {
-    justify-self: end;
-    text-align: right;
-}
-
-#chat .sp-story>div.sp-mine p {
-    text-align: left;
-}
-
-#chat .sp-story b {
-    font-size: 13px;
-}
-
-#chat .sp-story button {
-    font-size: 11px;
-    border: 0;
-    padding: 0;
-    opacity: .68;
-    background: none;
+/* 채팅 : 왼쪽 프로필(사진 · 번호 · 걸린 시간)을 빼고 글을 채팅 폭 전체로 */
+body.sp-live:not([data-sp-theme="기존"]) #chat .mes .mesAvatarWrapper {
+    display: none!important;
 }
 
 #sp-root .sp-rel {
@@ -1289,8 +1272,10 @@ body.sp-live #chat .mes_text {
 }
 
 @media (min-width:1080px) {
+    /* 세 칸 폭 : 가운데 채팅이 가장 넓게, 양옆 창은 조금 넉넉하게 */
     body.sp-layout {
-        --mx-left: clamp(238px,21vw,326px);
+        --mx-left: clamp(260px,25vw,440px);
+        --sp-side: clamp(300px,27vw,480px);
     }
 
     body.sp-layout #sheld {
