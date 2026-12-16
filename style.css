@@ -3624,3 +3624,8 @@ body.sp-live:not([data-sp-theme="기존"]) #sp-root {
     opacity: .75;
     white-space: nowrap;
 }
+
+/* 같은 확장이 두 번 켜졌을 때 예전 쪽 화면은 숨겨요 */
+#sp-root:not([data-mx]), #sp-bar:not([data-mx]), #sp-handle:not([data-mx]), #sp-buttons:not([data-mx]), #sp-pref:not([data-mx]), #sp-tr:not([data-mx]), #sp-pop:not([data-mx]), #mx-range:not([data-mx]) {
+    display: none !important;
+}
