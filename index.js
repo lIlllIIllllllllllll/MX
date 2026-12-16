@@ -32,7 +32,7 @@ import {
     isUser,
     langEn,
     stripPetal
-} from './core.js?v=048';
+} from './core.js?v=049';
 import {
     DAY,
     clockOf as fmt,
@@ -45,7 +45,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=048';
+} from './time.js?v=049';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -1581,14 +1581,22 @@ async function translateReply(id) {
         const out = r.parts && c.cai ? '<me>' + await convertText(r.parts[1], c.outLang) + '</me>\n' + await convertText(r.parts[2], c.outLang) : await convertText(r.body, c.outLang);
         if (!out?.trim() || chatAt !== idOf() || ctx().chat?.[id] !== m || parse(m.mes).body !== r.body)
             return;
+        const tr = {
+            h: hashText(r.body),
+            lang: c.outLang,
+            text: cut(out.trim(), 20000)
+        };
         m.extra = {
             ...m.extra,
-            mx_tr: {
-                h: hashText(r.body),
-                lang: c.outLang,
-                text: cut(out.trim(), 20000)
-            }
+            mx_tr: tr
         };
+        // 스와이프를 넘겼다 돌아와도 남도록 그 스와이프 기록에도 적는다
+        const info = m.swipe_info?.[m.swipe_id ?? 0];
+        if (info && typeof info === 'object')
+            info.extra = {
+                ...info.extra,
+                mx_tr: tr
+            };
         (ctx().saveChatDebounced || ctx().saveChat)?.();
         decorate(30);
     } catch {
@@ -2531,12 +2539,16 @@ function setup() {
         dice = 0;
         const hash = Array.from(m.mes || '').reduce((n, x) => Math.imul(n ^ x.charCodeAt(0), 16777619), -2128831035);
         const token = id + '/' + hash;
-        if (s.seen.includes(token))
+        // 'view' : 이미 받은 다른 스와이프로 넘겼을 때, 보이는 답에 맞춰 수치를 다시 맞춘다
+        const view = type === 'view';
+        if (s.seen.includes(token) && !view)
             return;
         // 같은 답을 다시 뽑으면(스와이프 · 재생성) 그 답 전 상태로 돌린 뒤 새 답을 적용한다.
         // 전 상태는 대화에 함께 저장해서 새로고침한 뒤에도 두 번 적용되지 않는다. 그 사이 직접 고친 게 있으면 건드리지 않는다.
         // 이어 쓰기는 앞부분이 이미 적용됐으니 새로 붙은 상태 블록만 더한다
         const same = s.lastId === id && s.before && s.trail[0] === '답 ' + id, blocks = [...String(m.mes).matchAll(/<!--\s*PETAL\s*([\s\S]*?)-->/ig)], cont = same && type === 'continue';
+        if (view && !same)
+            return;
         if (cont && blocks.length < 2) {
             s.seen = [
                 ...s.seen.slice(-49),
@@ -2604,11 +2616,11 @@ function setup() {
             }
         }
         apply(s, c, changes, Number(id));
-        if (c.auto && reply.bad)
+        if (c.auto && reply.bad && !view)
             issue(s, '상태 정보가 깨져서 이번 답의 변화를 못 읽었어요', Number(id));
         else if (c.auto && !reply.found)
             issue(s, '답에 상태 정보가 없어서 시간과 수치를 그대로 뒀어요', Number(id));
-        if (c.cai && !reply.parts && ctx().chat[Number(id) - 1]?.is_user)
+        if (c.cai && !reply.parts && !view && ctx().chat[Number(id) - 1]?.is_user)
             issue(s, 'CAI형인데 답 앞에 내 몫 문장이 없어서 입력을 그대로 뒀어요', Number(id));
         let found = null;
         if (c.auto && c.secretAuto && Array.isArray(changes.secret)) {
@@ -2619,7 +2631,9 @@ function setup() {
         }
         if (prev && dateOf(prev.now) !== dateOf(s.now))
             remindNow();
-        if (leaks.length)
+        if (view)
+            found = null;
+        if (!view && leaks.length)
             tell('비밀이 샌 것 같아요. 비밀 탭에서 확인해 주세요.');
         else if (found)
             tell((found.kind === '둘만' ? '둘만 아는 일을 적어 뒀어요 · ' : '새 비밀을 찾아 넣었어요 · ') + found.owner);
@@ -2665,6 +2679,10 @@ function setup() {
                     catchUp();
             }, 1500);
         });
+    on('MESSAGE_SWIPED', id => setTimeout(() => {
+        if (!turn && Number(id) === s.lastId)
+            take(id, 'view');
+    }, 200));
     for (const event of [
             'CHARACTER_MESSAGE_RENDERED',
             'MESSAGE_SWIPED',
