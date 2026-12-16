@@ -2287,6 +2287,8 @@ body.sp-live #nonQRFormItems #send_textarea {
     margin: 0 -14px 10px;
     padding: 8px 14px 8px 8px;
     background: var(--paper);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--hair);
 }
 
@@ -2516,7 +2518,7 @@ body.sp-live #nonQRFormItems #send_textarea {
 #sp-root .sp-cal button i {
     height: 3px;
     margin: 3px 2px 0;
-    background: var(--hair);
+    background: transparent;
 }
 
 #sp-root .sp-cal button i.am,
@@ -3781,4 +3783,16 @@ body.sp-live:not([data-sp-theme="기존"]) #sp-root {
     background: var(--soft);
     font-size: 11px;
     opacity: .8;
+}
+
+/* 사진이 없을 때는 꽃 그림만 있으니 자리를 덜 차지하게 */
+body #sp-root .sp-stage:has(.sp-fallback) {
+    height: 170px;
+}
+
+/* 휴대폰 : 얼굴 칸을 줄여서 아래 내용이 더 보이게 */
+@media (max-width:720px) {
+    body #sp-root .sp-stage:not(:has(.sp-fallback)) {
+        height: clamp(180px,32vh,260px);
+    }
 }
