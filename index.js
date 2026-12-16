@@ -33,7 +33,7 @@ import {
     langEn,
     stripPetal,
     logCash
-} from './core.js?v=0415';
+} from './core.js?v=0416';
 import {
     DAY,
     clockOf as fmt,
@@ -46,7 +46,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0415';
+} from './time.js?v=0416';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -2363,7 +2363,7 @@ function undraw(box) {
         return;
     drawn.delete(box);
     d.hidden?.classList.remove('sp-hidden');
-    for (const x of box.querySelectorAll('.sp-story,.mx-translate,.mx-output'))
+    for (const x of box.querySelectorAll('.sp-story,.mx-translate,.mx-output,.sp-callbar'))
         x.remove();
     box.querySelector('.mes_text')?.classList.remove('sp-original');
 }
@@ -2431,6 +2431,13 @@ function drawMessage(box, m, seen) {
     const el = box.querySelector('.mes_text'), {data, parts, body} = parse(m.mes), translated = cut(data.ko || storedTr(m), 20000), split = c.cai && parts, d = drawn.get(box);
     if (m.extra?.mx_line === 'sms' && drawSms(box, m, el, d, translated))
         return;
+    // 통화 중에 받은 답은 위에 통화 표시를 단다
+    if (m.extra?.mx_line === 'call') {
+        const bar = document.createElement('small');
+        bar.className = 'sp-callbar sp-ui';
+        bar.textContent = '통화 · ' + (m.name || '') + (Number.isFinite(m.extra.mx_at) ? ' · ' + fmt(m.extra.mx_at) : '');
+        el.before(bar);
+    }
     if (split || translated || c.hide && seen) {
         // 입력 접기만 할 때는 원래 답(실리태번이 꾸민 글)을 그대로 두고 버튼만 붙인다
         const own = !!(split || translated);

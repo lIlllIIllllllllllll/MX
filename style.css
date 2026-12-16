@@ -3769,3 +3769,14 @@ body.sp-live:not([data-sp-theme="기존"]) #sp-root {
 #sp-root .mx-pay em.in {
     color: #3f8f6b;
 }
+
+/* 통화 중에 받은 답 */
+#chat .sp-callbar {
+    display: inline-block;
+    margin: 0 0 6px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--soft);
+    font-size: 11px;
+    opacity: .8;
+}
