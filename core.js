@@ -9,7 +9,7 @@ import {
     skipTo,
     holiday,
     repeatsOn
-} from './time.js?v=0414';
+} from './time.js?v=0415';
 export {
     dateOf,
     toMin
@@ -120,6 +120,7 @@ export const initial = () => ({
     place: '',
     weather: '',
     cash: 50000,
+    ledger: [],
     bag: [],
     names: [],
     persons: [],
@@ -396,7 +397,22 @@ export function prompt(s, c, ooc, pass, dice, recent) {
 }
 // 비밀 : 내용은 본편에 보내되 누가 아는지, 어디까지 티 내는지, 추궁받으면 어떻게 하는지를 함께 적는다
 const who = n => n === '나' ? 'the user character' : n === '전역' ? 'the world' : n;
+// 지갑 내역 : 실제 은행 앱처럼 언제 · 어디서 · 얼마
+export function logCash(s, v, memo = '') {
+    if (!v)
+        return;
+    s.cash += v;
+    s.ledger = [
+        ...s.ledger || [],
+        {
+            t: s.now,
+            v,
+            m: cut(memo, 20)
+        }
+    ].slice(-12);
+}
 export function tidyState(s) {
+    s.ledger = Array.isArray(s.ledger) ? s.ledger : [];
     for (const p of [
             s.me,
             ...s.persons
@@ -714,7 +730,9 @@ export function apply(s, c, d, at = null) {
         if (cut(d[k]) && (k !== 'song' || c.music))
             s[k] = cut(d[k]);
     if (c.money) {
-        s.cash += Math.round(clamp(d.cash, -100000000, 100000000));
+        const spent = Math.round(clamp(d.cash, -100000000, 100000000));
+        if (spent)
+            logCash(s, spent, s.place);
         for (const v of many(d.item).slice(0, 6)) {
             const [raw, q = 1] = arr(v), n = cut(raw), dq = Number(q) || 0;
             if (!n || !dq)

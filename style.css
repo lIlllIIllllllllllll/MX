@@ -3714,3 +3714,58 @@ body.sp-live:not([data-sp-theme="기존"]) #sp-root {
 #chat .sp-story.sp-sms button {
     align-self: flex-start;
 }
+
+/* 달력 : 토요일은 파랑, 일요일 · 공휴일은 빨강 (실제 달력처럼) */
+#sp-root .sp-content .sp-cal button.blue,
+#sp-root .sp-cal small.blue {
+    color: #4a7fd4;
+}
+
+#sp-root .sp-cal small.red {
+    color: #c8475c;
+}
+
+#sp-root .mx-day .mx-none {
+    display: block;
+    margin: 6px 2px;
+    opacity: .55;
+}
+
+/* 지갑 최근 내역 */
+#sp-root .mx-ledger {
+    display: grid;
+    gap: 2px;
+    margin: 6px 0 8px;
+}
+
+#sp-root .mx-ledger>b {
+    font-size: 12px;
+    opacity: .7;
+}
+
+#sp-root .mx-pay {
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+#sp-root .mx-pay span {
+    display: grid;
+    min-width: 0;
+}
+
+#sp-root .mx-pay small {
+    font-size: 11px;
+    opacity: .6;
+}
+
+#sp-root .mx-pay em {
+    font-style: normal;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+#sp-root .mx-pay em.in {
+    color: #3f8f6b;
+}

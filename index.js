@@ -31,8 +31,9 @@ import {
     bagText,
     isUser,
     langEn,
-    stripPetal
-} from './core.js?v=0414';
+    stripPetal,
+    logCash
+} from './core.js?v=0415';
 import {
     DAY,
     clockOf as fmt,
@@ -45,7 +46,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0414';
+} from './time.js?v=0415';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -682,12 +683,15 @@ function home() {
 
 function inline() {
     const p = current();
-    if (note === 'wallet')
-        return box(input('잔액', 'cash', s.cash, 'number') + input('화폐 이름', 'c.unit', c.unit) + (c.unit === '원' ? '<small>코인, 골드처럼 바꾸면 원으로 대략 얼마인지 적을 수 있어요.</small>' : input('1' + c.unit + '은 대략 몇 원', 'c.rate', c.rate, 'number') + '<small>' + s.cash.toLocaleString() + c.unit + ' ≈ ' + Math.round(s.cash * c.rate).toLocaleString() + '원 · AI도 이 값으로 물건값을 맞춰요</small>'));
+    if (note === 'wallet') {
+        // 최근 내역 : 은행 앱처럼 최신이 위, 들어온 돈은 +, 나간 돈은 −
+        const today = dateOf(s.now), log = [...s.ledger].reverse().slice(0, 6).map(x => '<div class="sp-row mx-pay"><span>' + esc(x.m || '어딘가') + '<small>' + (dateOf(x.t) === today ? '오늘' : Number(dateOf(x.t).slice(5, 7)) + '/' + Number(dateOf(x.t).slice(8))) + ' ' + fmt(x.t) + '</small></span><em class="' + (x.v > 0 ? 'in' : 'out') + '">' + (x.v > 0 ? '+' : '−') + Math.abs(x.v).toLocaleString() + c.unit + '</em></div>').join('');
+        return box(input('잔액', 'cash', s.cash, 'number') + (log ? '<div class=mx-ledger><b>최근 내역</b>' + log + '</div>' : '') + input('화폐 이름', 'c.unit', c.unit) + (c.unit === '원' ? '<small>코인, 골드처럼 바꾸면 원으로 대략 얼마인지 적을 수 있어요.</small>' : input('1' + c.unit + '은 대략 몇 원', 'c.rate', c.rate, 'number') + '<small>' + s.cash.toLocaleString() + c.unit + ' ≈ ' + Math.round(s.cash * c.rate).toLocaleString() + '원 · AI도 이 값으로 물건값을 맞춰요</small>'));
+    }
     if (note === 'bag')
         return box((s.bag.length ? '' : '<small>가방이 비어 있어요. 이야기에서 얻거나 쓴 물건은 저절로 들어오고 빠져요.</small>') + s.bag.map((x, i) => {
             const it = bagItem(x);
-            return '<div class="sp-row mx-item"><span>' + esc(it.n) + (it.d ? '<small>' + esc(it.d) + '</small>' : '') + '</span><em>× ' + it.q + '</em>' + b('drop:' + i, it.q > 1 ? '−' : '×', false, it.q > 1 ? '하나 빼기' : '버리기') + '</div>';
+            return '<div class="sp-row mx-item"><span>' + esc(it.n) + (it.d ? '<small>' + esc(it.d) + '</small>' : '') + '</span><em>× ' + it.q + '</em>' + b('plusItem:' + i, '+', false, '하나 더') + b('drop:' + i, it.q > 1 ? '−' : '×', false, it.q > 1 ? '하나 빼기' : '버리기') + '</div>';
         }).join('') + row('<input id=sp-item maxlength=60 placeholder="물건 이름 · 설명 (설명은 안 적어도 돼요)">', '<input type=number id=sp-num min=1 value=1 aria-label="수량">', b('additem', '추가')));
     if (note === 'wear')
         return box(input(name() + ' 차림새', 'p.wear', p.wear) + input('몸 상태', 'p.body', p.body));
@@ -696,10 +700,15 @@ function inline() {
     return '';
 }
 // ── 달력 ──
+// 하루 일정은 실제 달력처럼 오전 → 시간 미정 → 오후 순서로
+const partOrder = x => ({
+    오전: 0,
+    오후: 2
+}[x.part] ?? 1);
 const eventsOn = v => [
     ...s.events.filter(x => x.date === v),
     ...routineOn(v)
-];
+].sort((a, b) => partOrder(a) - partOrder(b));
 
 function monthGrid() {
     const m = toMin(month + '-01'), first = new Date(m * 60000), end = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
@@ -712,14 +721,15 @@ function monthGrid() {
             cy && 'period',
             cy === 1 && 'begin',
             cy && cy === Number(s.days) && 'end',
-            (off || (first.getUTCDay() + i) % 7 === 0) && 'red'
+            (off || (first.getUTCDay() + i) % 7 === 0) && 'red',
+            !off && (first.getUTCDay() + i) % 7 === 6 && 'blue'
         ].filter(Boolean).join(' ');
         out += '<button type=button data-act="date:' + v + '" class="' + cls + '" title="' + esc([
             off,
             ...e.map(x => x.part + ' ' + x.title)
         ].filter(Boolean).join(' · ')) + '">' + (i + 1) + (e.some(x => /생일|기념/.test(x.title)) ? '♥' : '') + '<i class="' + (e.some(x => x.part !== '오후') ? 'am' : '') + '"></i><i class="' + (e.some(x => x.part !== '오전') ? 'pm' : '') + '"></i></button>';
     }
-    return '<div class=sp-cal>' + [...'일월화수목금토'].map(n => '<small>' + n + '</small>').join('') + '<span></span>'.repeat(first.getUTCDay()) + out + '</div><small class=mx-key><i class=am></i>오전<i class=pm></i>오후<b>♥</b>기념일</small>';
+    return '<div class=sp-cal>' + [...'일월화수목금토'].map((n, i) => '<small' + (i === 0 ? ' class=red' : i === 6 ? ' class=blue' : '') + '>' + n + '</small>').join('') + '<span></span>'.repeat(first.getUTCDay()) + out + '</div><small class=mx-key><i class=am></i>오전<i class=pm></i>오후<b>♥</b>기념일</small>';
 }
 const eventRow = (x, when) => '<div class=mx-ev><em>' + esc(when) + '</em><span>' + esc(x.title) + (x.approx ? '<small>날짜 추정</small>' : '') + '</span>' + (x.at != null ? ib('jump:' + x.at, 'chat', '대화에서 보기') : '') + (x.repeat ? ib('delRoutine:' + s.routines.indexOf(x), 'close', '반복 지우기') : ib('remove:' + s.events.indexOf(x), 'close', '지우기')) + '</div>';
 
@@ -729,7 +739,7 @@ function dayPanel() {
         daysAway(day, s.now),
         off,
         cy && '주기 ' + cy + '일째'
-    ].filter(Boolean).map(esc).join(' · ') + '</span>' + (day === now ? '' : b('today', '오늘로')) + '</header>' + '<p>' + (day === now ? '오늘 안에서 시간 옮기기' : '이 날로 이야기 넘기기') + '</p>' + row(b('move:8', '아침'), b('move:13', '낮'), b('move:18', '저녁'), b('move:22', '밤')) + list.map(x => eventRow(x, x.repeat || x.part)).join('') + '<div class=mx-add><input id=sp-task maxlength=60 aria-label="일정 이름" placeholder="이 날 일정이나 약속">' + b('event', '추가') + '<select id=sp-part aria-label="시간대"><option>미정</option><option>오전</option><option>오후</option><option>날짜 없음</option></select><select id=mx-repeat aria-label="반복">' + REPEATS.map(x => '<option>' + x + '</option>').join('') + '</select></div></div>';
+    ].filter(Boolean).map(esc).join(' · ') + '</span>' + (day === now ? '' : b('today', '오늘로')) + '</header>' + '<p>' + (day === now ? '오늘 안에서 시간 옮기기' : '이 날로 이야기 넘기기') + '</p>' + row(b('move:8', '아침'), b('move:13', '낮'), b('move:18', '저녁'), b('move:22', '밤')) + (list.length ? list.map(x => eventRow(x, x.repeat || x.part)).join('') : '<small class=mx-none>일정 없음</small>') + '<div class=mx-add><input id=sp-task maxlength=60 aria-label="일정 이름" placeholder="이 날 일정이나 약속">' + b('event', '추가') + '<select id=sp-part aria-label="시간대"><option>미정</option><option>오전</option><option>오후</option><option>날짜 없음</option></select><select id=mx-repeat aria-label="반복">' + REPEATS.map(x => '<option>' + x + '</option>').join('') + '</select></div></div>';
 }
 
 function calendar() {
@@ -2087,6 +2097,13 @@ async function act(e) {
     }
     if (a === 'recall')
         s.notes[0] = c.presets[i].t;
+    if (a === 'plusItem') {
+        const it = bagItem(s.bag[i]);
+        s.bag[i] = bagText({
+            ...it,
+            q: Math.min(9999, it.q + 1)
+        });
+    }
     if (a === 'drop') {
         const it = bagItem(s.bag[i]);
         if (it.q > 1)
@@ -2264,6 +2281,12 @@ async function change(e) {
     }
     if (k === 'pass') {
         pass = v;
+        return;
+    }
+    if (k === 'cash' && s.start && note === 'wallet') {
+        remember(k);
+        logCash(s, Math.round(Number(v) || 0) - s.cash, '직접 고침');
+        commit();
         return;
     }
     if (k.startsWith('preset'))
