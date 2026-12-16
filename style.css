@@ -1204,9 +1204,42 @@ body.sp-live #send_textarea {
     grid-template-columns: minmax(0,1fr);
 }
 
-/* 채팅 : 왼쪽 프로필(사진 · 번호 · 걸린 시간)을 빼고 글을 채팅 폭 전체로 */
-body.sp-live:not([data-sp-theme="기존"]) #chat .mes .mesAvatarWrapper {
+/* 채팅 : 왼쪽 프로필(사진 · 번호 · 걸린 시간)을 빼고 글을 채팅 폭 전체로. 메신저형(메신저 테마, 실리태번 말풍선 방식)은 그대로 */
+body.sp-live:not([data-sp-theme="기존"]):not([data-sp-theme="메신저"]):not(.bubblechat) #chat .mes .mesAvatarWrapper {
     display: none!important;
+}
+
+/* 메신저형 : 말풍선 모양 유지 */
+:is(body[data-sp-theme="메신저"],body.bubblechat) #chat .sp-story {
+    padding: 12px 18px;
+    gap: 20px;
+}
+
+:is(body[data-sp-theme="메신저"],body.bubblechat) #chat .sp-story>div {
+    justify-self: start;
+    max-width: 78%;
+    padding: 0;
+    border: 0;
+    opacity: 1;
+}
+
+:is(body[data-sp-theme="메신저"],body.bubblechat) #chat .sp-story .sp-text {
+    margin: 4px 0;
+    padding: 10px 14px;
+    border-radius: 4px 16px 16px;
+    background: var(--soft);
+}
+
+:is(body[data-sp-theme="메신저"],body.bubblechat) #chat .sp-story>div.sp-mine {
+    justify-self: end;
+    text-align: right;
+}
+
+:is(body[data-sp-theme="메신저"],body.bubblechat) #chat .sp-story .sp-mine .sp-text {
+    text-align: left;
+    background: var(--berry);
+    color: var(--paper);
+    border-radius: 16px 4px 16px 16px;
 }
 
 #sp-root .sp-rel {
