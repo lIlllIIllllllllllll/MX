@@ -33,7 +33,7 @@ import {
     langEn,
     stripPetal,
     logCash
-} from './core.js?v=0418';
+} from './core.js?v=0419';
 import {
     DAY,
     clockOf as fmt,
@@ -46,7 +46,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0418';
+} from './time.js?v=0419';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -995,7 +995,7 @@ function page() {
             '여름',
             '가을',
             '겨울'
-        ].map((v, i) => b('season:' + i, v, Math.floor((Number(dateOf(s.now).slice(5, 7)) % 12) / 3) === (i + 1) % 4))) + input('날짜', 'now', dateOf(s.now) + 'T' + fmt(s.now), 'datetime-local') + input('장소', 'place', s.place) + input('날씨', 'weather', s.weather) + input('잔액 · 다음 대화도 이 돈으로 시작', 'cash', s.cash, 'number') + input('화폐', 'c.unit', c.unit) + (s.names.length ? row(...s.names.map((n, i) => b('unname:' + i, n + ' ×', false, '빼기'))) : '') + row('<input id=sp-new placeholder="주요 인물 이름">', b('new', '추가')) + b('start', '이 대화에서 시작', true) + '<p>상태는 대화별로 저장돼요. AI를 따로 부르지 않고 본편 답에 변화를 함께 받아요.</p>');
+        ].map((v, i) => b('season:' + i, v, Math.floor((Number(dateOf(s.now).slice(5, 7)) % 12) / 3) === (i + 1) % 4))) + input('날짜', 'now', dateOf(s.now) + 'T' + fmt(s.now), 'datetime-local') + input('장소', 'place', s.place) + input('날씨', 'weather', s.weather) + input('시작 잔액', 'cash', s.cash, 'number') + input('화폐', 'c.unit', c.unit) + (s.names.length ? row(...s.names.map((n, i) => b('unname:' + i, n + ' ×', false, '빼기'))) : '') + row('<input id=sp-new placeholder="주요 인물 이름">', b('new', '추가')) + b('start', '이 대화에서 시작', true) + '<p>상태는 대화별로 저장돼요. AI를 따로 부르지 않고 본편 답에 변화를 함께 받아요.</p>');
     case '달력':
         return calendar();
     case 'edit':
@@ -1005,9 +1005,10 @@ function page() {
             '자유',
             '지정만',
             '등장 금지'
-        ].map((x, i) => b('mode:' + i, x, i === s.mode))) + (s.mode ? row(...s.names.map((n, i) => b('pick:' + i, n, s.picks[s.mode].includes(i)))) : '') + '<p>모브는 점원·행인 같은 배경으로만 등장해요. 허용해도 강제하지 않아요.</p>' + ruleNames.map((n, i) => toggle(n, 'rule' + i, s.rules[i])).join('')) + row('<input id=sp-new placeholder="인물 이름">', b('new', '추가'))) + routeBox() + box(toggle('입력을 시도로 판정', 'attempt', c.attempt) + toggle('입력 원문 접기', 'hide', c.hide) + row(b('note', '지시 적기', editor), b('clearScene', '이 장면 지시 종료')));
+        ].map((x, i) => b('mode:' + i, x, i === s.mode))) + (s.mode ? row(...s.names.map((n, i) => b('pick:' + i, n, s.picks[s.mode].includes(i)))) : '') + '<p>모브는 점원·행인 같은 배경으로만 등장해요. 허용해도 강제하지 않아요.</p>' + ruleNames.map((n, i) => toggle(n, 'rule' + i, s.rules[i])).join('')) + row('<input id=sp-new placeholder="인물 이름">', b('new', '추가'))) + routeBox() + box(row(b('note', '지시 적기', editor), b('clearScene', '이 장면 지시 종료')));
     case '전개':
-        return b('세부', '연락 · 세부') + box('<small>같은 지시가 프롬프트에 있으면 충돌할 수 있어요. CAI형에서는 사칭 대신 턴 경계를 적용해요.</small>' + Object.entries(styleOpts).map(([k, [n, ...a]]) => select(n, k, c[k], [
+        // 글 쓰는 방식은 여기 한곳에 모은다
+        return b('세부', '연락 · 세부') + box(toggle('CAI형 · 내 입력을 소설로 바꿔 쓰기', 'cai', c.cai) + toggle('문체 · 살구빛 편지', 'literary', c.literary) + toggle('입력을 시도로 판정', 'attempt', c.attempt)) + box('<small>프리셋에 같은 지시가 있으면 \'기존\'으로 두세요.' + (c.cai ? ' CAI형이 켜져 있어서 사칭 설정은 숨겼어요.' : '') + '</small>' + Object.entries(styleOpts).filter(([k]) => !(c.cai && k === 'imp')).map(([k, [n, ...a]]) => select(n, k, c[k], [
             '기존',
             ...a
         ])).join(''));
@@ -1016,14 +1017,14 @@ function page() {
     case '전달':
         return box('<small>현재 입력할 지시 · ' + hint().length + '자</small><pre>' + esc(hint()) + '</pre>');
     case '설정':
-        return row(b('에셋', '에셋 관리'), b('번역', '번역 설정'), b('세부', '연락 · 세부')) + '<h3>화면과 대화</h3>' + box(select('화면', 'theme', c.theme, [
+        return row(b('에셋', '에셋 관리'), b('번역', '번역 설정')) + '<h3>화면과 대화</h3>' + box(select('화면', 'theme', c.theme, [
             '기존',
             '딸기우유',
             '세이지',
             '사탕',
             '연애',
             '메신저'
-        ]) + toggle('문체 · 살구빛 편지', 'literary', c.literary) + '<small>같은 이름의 채팅 프리셋을 사용하면 꺼 두세요.</small>' + toggle('CAI형', 'cai', c.cai) + toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + input('본문 크기', 'c.size', c.size, 'number') + select('메뉴 크기', 'menu', c.menu, sizes) + select('얼굴 크기', 'face', c.face, sizes) + select('글꼴', 'font', c.font, [
+        ]) + toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + toggle('답 뒤에 내 입력 접기', 'hide', c.hide) + input('본문 크기', 'c.size', c.size, 'number') + select('메뉴 크기', 'menu', c.menu, sizes) + select('얼굴 크기', 'face', c.face, sizes) + select('글꼴', 'font', c.font, [
             '기본',
             '실리태번',
             '명조'
@@ -1040,7 +1041,7 @@ function page() {
             music: '추천 음악',
             quick: '선택지 · 주사위',
             assistant: '도우미 고양이'
-        }).map(([k, n]) => toggle(n, k, c[k])).join('') + select('선택지', 'choices', String(c.choices), [
+        }).map(([k, n]) => toggle(n, k, c[k])).join('') + (c.quick ? select('선택지 개수', 'choices', String(c.choices), [
             '0',
             '3',
             '4',
@@ -1049,7 +1050,7 @@ function page() {
             '6',
             '11',
             '15'
-        ]) + c.labels.map((x, i) => row(input(i ? '기분 이름' : '체력 이름', 'label' + i, x), input('색', 'color' + i, c.colors[i], 'color'))).join('') + c.extra.map((x, i) => row('<b>' + esc(x.n) + '</b>', input('색', 'extra' + i, x.color, 'color'), ib('delGauge:' + i, 'close', '수치 지우기'))).join('') + (c.extra.length < 3 ? row('<input id=sp-gauge maxlength=6 placeholder="새 수치 이름 · 예) 질투">', b('addGauge', '추가')) : '') + '<small>이름을 바꾸면 AI에도 그 이름으로 보내요. 수치는 3개까지 더 만들 수 있고 인물마다 따로 기록돼요. 기분은 감정이 생기면 오르내렸다가 감정이 끝나면 돌아와요.</small>') + box(b('export', '상태·설정 백업') + '<label class=sp-import>백업 불러오기<input type=file id=sp-file accept=".json"></label>');
+        ]) : '')) + (c.stats || c.moods ? box('<b>수치 이름과 색</b>' + c.labels.map((x, i) => (i ? c.moods : c.stats) ? row(input(i ? '기분 이름' : '체력 이름', 'label' + i, x), input('색', 'color' + i, c.colors[i], 'color')) : '').join('') + (c.stats ? c.extra.map((x, i) => row('<b>' + esc(x.n) + '</b>', input('색', 'extra' + i, x.color, 'color'), ib('delGauge:' + i, 'close', '수치 지우기'))).join('') + (c.extra.length < 3 ? row('<input id=sp-gauge maxlength=6 placeholder="새 수치 이름 · 예) 질투">', b('addGauge', '추가')) : '') : '') + '<small>이름을 바꾸면 AI에도 그 이름으로 보내요. 추가 수치는 3개까지, 인물마다 따로 기록돼요.</small>') : '') + box(b('export', '상태·설정 백업') + '<label class=sp-import>백업 불러오기<input type=file id=sp-file accept=".json"></label>');
     default:
         return '';
     }
