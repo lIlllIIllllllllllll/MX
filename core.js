@@ -9,7 +9,7 @@ import {
     skipTo,
     holiday,
     repeatsOn
-} from './time.js?v=030';
+} from './time.js?v=040';
 export {
     dateOf,
     toMin
@@ -17,6 +17,7 @@ export {
 export const key = 'scene_petal_v1';
 export const defaults = {
     rev: 0,
+    startCash: 50000,
     extra: [],
     menu: '보통',
     face: '보통',
@@ -37,7 +38,7 @@ export const defaults = {
     phone: false,
     contact: '가끔',
     smsLang: '기존',
-    difficulty: '기존',
+    difficulty: '보통',
     speed: '보통',
     encounters: false,
     news: false,
@@ -80,8 +81,8 @@ export const defaults = {
     unit: '원',
     rate: 1,
     labels: [
-        'H',
-        'M'
+        '체력',
+        '기분'
     ],
     colors: [
         '#de7189',
@@ -166,6 +167,55 @@ export const ruleNames = [
     '인물 떠나기',
     '장면 마무리'
 ];
+const ruleEn = [
+    'background extras',
+    'sudden incidents',
+    'outside calls or messages',
+    'the world moving on by itself',
+    'NPCs stepping in',
+    'forced endings',
+    'characters walking away',
+    'wrapping up the scene'
+];
+// 화면에 보이는 한국어 값 → AI에 보내는 영어
+export const langEn = {
+    한국어: 'Korean',
+    English: 'English',
+    日本語: 'Japanese',
+    简体中文: 'Simplified Chinese',
+    繁體中文: 'Traditional Chinese',
+    Español: 'Spanish',
+    Français: 'French',
+    Deutsch: 'German'
+};
+const styleEn = {
+    style: ['Prose', { 담백: 'plain and restrained', 속마음: 'let inner thoughts show' }],
+    pace: ['Pace', { 느긋: 'slow and lingering', 보통: 'moderate', 빠름: 'brisk' }],
+    genre: ['Genre', { 로맨스: 'romance', 일상: 'slice of life', 코미디: 'comedy', 판타지: 'fantasy', 미스터리: 'mystery', 호러: 'horror' }],
+    length: ['Length', { 맞춤: 'whatever the moment needs', 짧게: 'short', 보통: 'medium', 길게: 'long' }],
+    voice: ['Description', { 풍부: 'rich', 담백: 'sparse' }],
+    amount: ['Dialogue', { 적게: 'little', 많이: 'plenty' }],
+    cast: ['Cast', { '한 명': 'play only the main character', 세계: 'play every character and the world' }]
+};
+const holidayEn = {
+    새해: 'New Year\'s Day',
+    삼일절: 'March 1st Movement Day',
+    어린이날: 'Children\'s Day',
+    현충일: 'Memorial Day',
+    광복절: 'Liberation Day',
+    개천절: 'National Foundation Day',
+    한글날: 'Hangul Day',
+    성탄절: 'Christmas',
+    설날: 'Lunar New Year',
+    '부처님 오신 날': 'Buddha\'s Birthday',
+    추석: 'Chuseok'
+};
+const partEn = { 오전: 'AM', 오후: 'PM' };
+const weekEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const kindEn = { 위시: 'wish', 목표: 'goal', 비밀: 'secret', 둘만: 'shared memory' };
+// 답 JSON에서 사용자 캐릭터를 가리키는 이름들
+export const isUser = (n, also = []) => /^(나|user|me|you|the user|\{\{user\}\})$/i.test(String(n ?? '').trim()) || also.filter(Boolean).some(x => String(x).toLowerCase() === String(n ?? '').trim().toLowerCase());
+const gaugeEn = (label, base, en) => label === base ? en : label;
 export const fields = [
     'like',
     'trust',
@@ -174,6 +224,20 @@ export const fields = [
 ];
 export const clamp = (n, min, max) => Math.min(max, Math.max(min, Number(n) || 0));
 export const cut = (s, n = 60) => typeof s === 'string' ? s.trim().slice(0, n) : '';
+// 기분 = 바탕 기분 + 지금 남아 있는 감정들의 점수 (감정이 끝나면 바탕으로 돌아온다)
+export const feelings = (p, now) => (p.effects || []).filter(x => x.until > now);
+export const moodOf = (p, now) => clamp(Math.round((Number(p.mood) || 0) + feelings(p, now).reduce((n, x) => n + (Number(x.pts) || 0), 0)), 0, 100);
+// 가방 한 줄 : '이름 · 설명 × 수량'
+export function bagItem(x) {
+    const m = String(x ?? '').match(/^(.*?)(?:\s*×\s*(\d+))?$/), [n, ...d] = m[1].split(/\s*·\s*/);
+    return {
+        n: n.trim(),
+        d: d.join(' · ').trim(),
+        q: Number(m[2]) || 1
+    };
+}
+export const bagText = ({n, d, q}) => n + (d ? ' · ' + d : '') + ' × ' + q;
+const loose = x => String(x ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 export function addPerson(s, name) {
     const n = cut(name);
     if (!n || s.names.includes(n) || s.names.length >= 24)
@@ -184,32 +248,39 @@ export function addPerson(s, name) {
 export function rules(s) {
     if (s.quiet)
         return 'Keep only the people already present. No intrusions, extras, events, calls, departures, forced endings or scene closure.';
-    const ids = s.picks[s.mode].map(i => s.names[i]).filter(Boolean);
+    const ids = s.picks[s.mode].map(i => s.names[i]).filter(Boolean), off = ruleEn.filter((_, i) => !s.rules[i]);
     return [
-        s.mode === 1 ? 'Only these named characters: ' + (ids.join(',') || 'none') : s.mode === 2 ? 'Exclude: ' + ids.join(',') : '',
-        s.rules[0] ? 'Extras may appear as incidental background only.' : '',
-        '금지: ' + ruleNames.filter((_, i) => !s.rules[i]).join(',') + '. Permission never requires an event.'
+        s.mode === 1 ? 'Only these named characters may appear: ' + (ids.join(', ') || 'none') + '.' : s.mode === 2 && ids.length ? 'Keep these characters out of the scene: ' + ids.join(', ') + '.' : '',
+        s.rules[0] ? 'Extras may appear only as incidental background.' : '',
+        off.length ? 'Not allowed: ' + off.join(', ') + '.' : '',
+        'Allowing something never requires it.'
     ].filter(Boolean).join(' ');
 }
-export function prompt(s, c, ooc, pass, dice) {
-    const directives = [
-        ...s.notes,
-        ...c.presets.filter(x => x.on).map(x => x.t)
-    ].filter(Boolean);
-    const now = dateOf(s.now);
-    const cycle = cycleDay(s, now), today = [
-            c.holidays && holiday(now),
-            c.plan && (s.routines || []).filter(r => repeatsOn(r, now)).map(r => r.part + ' ' + r.title).join(', ')
-        ].filter(Boolean).join(', ');
-    const state = [
-        now + ' ' + '일월화수목금토'[new Date(s.now * 60000).getUTCDay()] + ' ' + clockOf(s.now),
-        today && '오늘 ' + today,
-        cycle && '나 생리 ' + cycle + '일째',
-        s.place,
-        s.weather,
-        c.money ? '잔액 ' + s.cash + c.unit + ' 가방 ' + s.bag.join(',') : '',
-        c.plan ? s.events.filter(e => Math.abs(toMin(e.date) - s.now) < 4320).slice(0, 5).map(e => e.date + ' ' + e.part + ' ' + e.title).join(',') + ' ' + s.promises.join(',') : ''
+// 지금 상태를 영어 한 덩어리로. 사람 쪽 값(이름, 장소, 일정 제목)은 적힌 그대로 보낸다.
+function stateLines(s, c) {
+    const now = dateOf(s.now), cycle = cycleDay(s, now), hol = c.holidays && holiday(now);
+    const routines = c.plan ? (s.routines || []).filter(r => repeatsOn(r, now)).map(r => [partEn[r.part], r.title].filter(Boolean).join(' ')) : [];
+    const when = d => {
+        const n = Math.round((toMin(d) - toMin(now)) / DAY);
+        return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : n > 0 ? 'in ' + n + ' days' : -n + ' days ago';
+    };
+    const money = c.money ? 'User money: ' + s.cash + ' ' + c.unit + (c.unit !== '원' && c.rate > 0 ? ' (1 ' + c.unit + ' ≈ ' + c.rate + ' KRW)' : '') : '';
+    const bag = c.money && s.bag.length ? 'Bag: ' + s.bag.join(', ') : '';
+    const plans = c.plan ? s.events.filter(e => Math.abs(toMin(e.date) - toMin(now)) <= 3 * DAY).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6).map(e => e.title + ' (' + [when(e.date), partEn[e.part]].filter(Boolean).join(', ') + ')') : [];
+    const route = (s.route || '').split(/→|->|,/).map(x => x.trim()).filter(Boolean);
+    const out = [
+        'Now: ' + now + ' ' + weekEn[new Date(s.now * 60000).getUTCDay()] + ' ' + clockOf(s.now) + (hol ? ' (' + (holidayEn[hol] || hol) + ')' : ''),
+        routines.length ? 'Today\'s routine: ' + routines.join(', ') : '',
+        cycle ? 'User is on period day ' + cycle : '',
+        s.place ? 'Place: ' + s.place : '',
+        s.weather ? 'Weather: ' + s.weather : '',
+        route.length > 1 ? 'Known route: ' + route.join(' → ') : '',
+        money,
+        bag,
+        plans.length ? 'Plans: ' + plans.join('; ') : '',
+        c.plan && s.promises.length ? 'Promises without a date: ' + s.promises.slice(0, 8).join('; ') : ''
     ];
+    const hp = gaugeEn(c.labels[0], '체력', 'HP'), md = gaugeEn(c.labels[1], '기분', 'mood');
     for (const [i, p] of [
             s.me,
             ...s.persons
@@ -218,56 +289,50 @@ export function prompt(s, c, ooc, pass, dice) {
             continue;
         if (i > 0 && s.mode === 1 && !s.picks[1].includes(i - 1))
             continue;
-        const vals = fields.map(k => p[k] + (p.delta[k] ? '(' + p.delta[k] + ')' : '')).join('/');
-        state.push([
-            i ? s.names[i - 1] : '나',
-            p.wear,
-            p.body ? '몸 상태 ' + p.body : '',
-            c.stats ? [
-                '체력 ' + p.hp,
-                '기분 ' + p.mood,
-                ...c.extra.map(x => x.n + ' ' + (p.ex?.[x.n] ?? 50))
-            ].join(' ') : '',
-            c.moods ? p.effects.filter(x => x.until > s.now).map(x => x.name).join(',') : '',
-            i && c.relations ? p.stage + ' 상대→나 호감/신뢰, 나→상대 호감/신뢰 ' + vals : ''
-        ].filter(Boolean).join(' '));
+        const feel = c.moods ? feelings(p, s.now).map(x => x.name) : [];
+        const bits = [
+            p.wear ? 'wearing ' + p.wear : '',
+            p.body ? 'body: ' + p.body : '',
+            c.stats ? [hp + ' ' + p.hp, ...c.extra.map(x => x.n + ' ' + (p.ex?.[x.n] ?? 50))].join(', ') : '',
+            c.moods ? md + ' ' + moodOf(p, s.now) + (feel.length ? ' (' + [...new Set(feel)].join(', ') + ')' : '') : '',
+            i && c.relations ? [p.stage && 'relationship: ' + p.stage, 'like/trust toward user ' + p.like + '/' + p.trust, 'user\'s like/trust toward them ' + p.mine + '/' + p.faith].filter(Boolean).join(', ') : ''
+        ].filter(Boolean);
+        if (bits.length)
+            out.push((i ? s.names[i - 1] : 'User') + ': ' + bits.join('; '));
     }
-    const base = state.filter(Boolean).join('; ');
+    return out.filter(Boolean).join('\n');
+}
+// 장면 지시와 계속 지시, 둘만 아는 일은 한 덩어리 규칙으로 보낸다
+function noteLines(s, c) {
+    const keep = [
+        s.notes[1],
+        ...c.presets.filter(x => x.on).map(x => x.t)
+    ].map(x => String(x || '').trim()).filter(Boolean);
+    return [
+        s.notes[0]?.trim() ? 'For this scene: ' + s.notes[0].trim() : '',
+        keep.length ? 'Standing notes: ' + [...new Set(keep)].join(' / ') : ''
+    ].filter(Boolean);
+}
+export function prompt(s, c, ooc, pass, dice) {
+    const base = stateLines(s, c), notes = noteLines(s, c);
     if (ooc)
         return [
-            '[OOC only. Pause fiction. No state update.]',
-            ...new Set(directives),
+            '[OOC only. Pause the story. No state update.]',
+            ...notes,
             pass ? base : ''
         ].filter(Boolean).join('\n');
-    const style = [
-        'style',
-        'pace',
-        'imp',
-        'genre',
-        'length',
-        'voice',
-        'amount',
-        'cast',
-        'lang'
-    ].map((k, i) => c[k] === '기존' || c.cai && k === 'imp' ? '' : [
-        '문체',
-        '속도',
-        '사칭',
-        '장르',
-        '분량',
-        '묘사',
-        '대사',
-        '범위',
-        '언어'
-    ][i] + ' ' + c[k]).filter(Boolean).join(', ');
+    const lang = langEn[c.lang] || '';
+    const style = Object.entries(styleEn).filter(([k]) => styleEn[k][1][c[k]]).map(([k, [n, v]]) => n + ': ' + v[c[k]] + '.');
+    if (lang)
+        style.push('Write the story in ' + lang + '.');
     const out = [
-        '[현재 장면] ' + base,
+        '[Current scene]\n' + base,
         rules(s),
-        style,
-        ...new Set(directives)
+        style.join(' '),
+        ...notes
     ];
     if (c.literary)
-        out.push('인물의 시야에 가까운 한국어 소설로 이어 쓴다. 직전 대사의 여운이나 아직 끝나지 않은 동작에서 시작한다. 상대에게도 지금 원하는 것과 감추려는 것이 있다. 말과 행동이 조금 어긋나는 순간을 살리고, 속마음은 그 인물만 할 법한 말로 짧게 끼워 넣는다. 말투와 호칭은 관계와 직전 대화에 맞춘다. 감정을 설명한 뒤 같은 뜻을 몸짓으로 반복하지 않는다. 사용자가 쓴 문장을 복창하거나 장면의 의미를 해설하지 않는다. 한 번의 답에는 관계나 상황이 달라지는 구체적인 순간 하나면 충분하다. 별도의 사칭 지시가 없으면 사용자의 대사와 선택은 비워 둔다. 사용자가 다시 반응할 자리에 멈춘다. 매번 질문으로 끝낼 필요는 없다.');
+        out.push('Continue as close third-person novel prose' + (lang ? '' : ' in Korean') + '. Pick up from the lingering last line or an unfinished movement. The other side also wants something right now and hides something. Let words and actions slightly disagree, and slip in brief inner thoughts in that character\'s own voice. Match speech style and forms of address to the relationship and the last exchange. Do not name an emotion and then repeat it through gesture. Do not echo the user\'s lines or explain what the scene means. One concrete moment where the relationship or situation shifts is enough for one reply. Unless told otherwise, leave the user\'s lines and choices unwritten. Stop where the user can react; no need to end on a question.');
     if (c.attempt)
         out.push('Treat user actions as attempts. Weigh feasibility, consent, relative ability, relationship and facts. Characters can refuse. Do not force success or failure.' + (dice ? ' D20 ' + dice + ' vs ' + c.level + ' as a factor.' : ''));
     if (!c.cai && c.imp !== '기존')
@@ -280,33 +345,33 @@ export function prompt(s, c, ooc, pass, dice) {
     if (c.cai)
         out.push('Latest input is a private note. Begin with <me>only the user’s attempted words and actions in prose</me>. Then write others reacting in close novel prose. Stop before the user reacts again. No forced question.');
     if (c.translate)
-        out.push('Include ' + c.outLang + ' translation in ko below, using the same <me> boundary.');
+        out.push('Include ' + (langEn[c.outLang] || c.outLang) + ' translation in ko below, using the same <me> boundary.');
     out.push(...secretLines(s));
     const schema = [];
     if (c.auto) {
         schema.push('minutes:elapsed in this reply (not plans/flashbacks)' + (c.step ? '' : ', or jump:[days later,"HH:MM"] when the scene itself skips ahead') + ',place,weather');
         if (c.plan)
-            schema.push('event:[day as the story says it (내일, 사흘 뒤, 다음 주 금요일, 12월 25일),오전/오후/미정,title] for any plan even if vague,promise:pledge with no day');
+            schema.push('event:[day as the story says it (tomorrow, in 3 days, next Friday, 12-25...),AM/PM/any,title in Korean] for any plan even if vague (several: [[...],[...]]),promise:pledge with no day (Korean),kept:[promises above that were just kept or dropped]');
         if (c.money)
-            schema.push('cash:signed change,item:[name,quantity change]');
+            schema.push('cash:signed change,item:[name in Korean,quantity change] (several: [[...],[...]])');
         if (c.music)
             schema.push('song:title only if fitting');
-        schema.push('people:[{name (나 for user),wear,body:physical condition if changed' + (c.art ? ',feel:English expression label' : '') + (c.thought ? ',thought:occasional short private thought, never for 나' : '') + (c.stats ? ',hp,mood (signed changes)' + (c.extra.length ? ',ex:{' + c.extra.map(x => '"' + x.n + '"').join(',') + ': signed changes}' : '') : '') + (c.relations ? ',like,trust (toward user),mine,faith (reverse), all small signed changes,why:reason,stage' : '') + (c.moods ? ',effect:[emotion,cause,minutes]' : '') + '}]');
+        schema.push('people:[{name ("user" for the user character),wear,body:physical condition if changed' + (c.art ? ',feel:English expression label' : '') + (c.thought ? ',thought:occasional short private thought in Korean, only for characters present in this reply, never for user' : '') + (c.stats ? ',hp (signed change)' + (c.extra.length ? ',ex:{' + c.extra.map(x => '"' + x.n + '"').join(',') + ': signed changes}' : '') : '') + (c.relations ? ',like,trust (toward user),mine,faith (user toward them), all small signed changes,why:short reason in Korean,stage:relationship in Korean words' : '') + (c.moods ? ',effect:[emotion word in Korean,cause in Korean,minutes,mood points -20..20] for a feeling this reply causes' : '') + '}]');
     }
     if (c.auto && c.secretAuto)
-        schema.push('secret:[keeper name (나 for user; "나+name" for something only those two share),the secret in one Korean sentence,[2-4 distinctive words that would give it away]] only when this reply newly establishes something a character deliberately hides or only two people share; rare, never one already listed');
+        schema.push('secret:[keeper name ("user" for the user character; "user+Name" for something only those two share),the secret in one Korean sentence,[2-4 distinctive words that would give it away]] only when this reply newly establishes something a character deliberately hides or only two people share; rare, never one already listed');
     if (c.auto && s.secrets.some(x => x.kind === '비밀' && !x.open))
         schema.push('revealed:[ids of Secrets that came out openly in this reply]');
     if (c.quick && c.choices)
-        schema.push('choices:' + c.choices + ' Korean next actions as [[안전/모험/대가,text]]');
+        schema.push('choices:' + c.choices + ' next actions for the user, written in Korean, as [["safe"|"risky"|"costly",text]]');
     if (c.translate)
-        schema.push('ko:' + c.outLang + ' story');
+        schema.push('ko:' + (langEn[c.outLang] || c.outLang) + ' story');
     if (schema.length)
         out.push('Finish with one hidden <!--PETAL {...}--> valid JSON. Only changed keys. No recap. ' + schema.join('; '));
     return out.filter(Boolean).join('\n');
 }
 // 비밀 : 내용은 본편에 보내되 누가 아는지, 어디까지 티 내는지, 추궁받으면 어떻게 하는지를 함께 적는다
-const who = n => n === '나' ? 'the user character' : n;
+const who = n => n === '나' ? 'the user character' : n === '전역' ? 'the world' : n;
 export function tidyState(s) {
     for (const p of [
             s.me,
@@ -318,6 +383,11 @@ export function tidyState(s) {
     s.times ??= [];
     s.issues ??= [];
     s.routines ??= [];
+    if (s.line && ![
+            'sms',
+            'call'
+        ].includes(s.line))
+        s.line = /전화|통화/.test(s.line) ? 'call' : /문자/.test(s.line) ? 'sms' : '';
     return tidySecrets(s);
 }
 export const cycleDay = (s, date) => {
@@ -398,7 +468,7 @@ export function secretLines(s) {
     for (const x of s.secrets) {
         const direct = !x.when || x.when === '직접 공개', until = direct ? 'the user brings it out' : x.when;
         if (x.open) {
-            out.push('Already out in the open: ' + x.owner + ' ' + x.kind + ': ' + x.text);
+            out.push('Already out in the open (' + (kindEn[x.kind] || 'secret') + ' of ' + who(x.owner) + '): ' + x.text);
             continue;
         }
         if (x.kind === '둘만') {
@@ -406,7 +476,7 @@ export function secretLines(s) {
             continue;
         }
         if (x.kind !== '비밀') {
-            out.push('Private ' + x.owner + ' ' + x.kind + ': ' + x.text + '. It may quietly drive choices, but nobody states it or knows it uninformed until ' + until + '.');
+            out.push('Private ' + (kindEn[x.kind] || 'wish') + ' of ' + who(x.owner) + ': ' + x.text + '. It may quietly drive choices, but nobody states it, and others do not know it until ' + until + '.');
             continue;
         }
         guarded = true;
@@ -548,7 +618,6 @@ export function parse(raw) {
         found: !!m
     };
 }
-const loose = x => String(x).replace(/[^\p{L}\p{N}]/gu, '');
 // 같은 일정이 다시 나오면 새로 넣지 않고 날짜만 고친다
 export function addEvent(s, when, part, title, at = null) {
     if (!when || isSomeday(when)) {
@@ -559,17 +628,17 @@ export function addEvent(s, when, part, title, at = null) {
     const hit = parseWhen(when, s.now), same = s.events.find(e => loose(e.title) === loose(title) && e.date >= dateOf(s.now));
     if (!hit && !same)
         issue(s, '「' + title + '」 날짜를 몰라서 사흘 뒤로 적어 뒀어요 · ' + when, at);
+    const p = String(part ?? '');
     const x = {
         title,
         date: hit?.date || dateOf(s.now + 3 * DAY),
-        part: [
-            '오전',
-            '오후'
-        ].includes(part) ? part : partOf(when) || '미정',
+        part: /오전|^am$/i.test(p) ? '오전' : /오후|^pm$/i.test(p) ? '오후' : partOf(when) || '미정',
         approx: !hit || hit.approx,
         rel: !hit || hit.rel,
         at
     };
+    // 날짜 없던 약속에 날짜가 생기면 약속 목록에서 일정으로 옮긴다
+    s.promises = s.promises.filter(y => loose(y) !== loose(title));
     if (same) {
         if (hit && (!hit.approx || same.approx))
             Object.assign(same, x);
@@ -578,14 +647,12 @@ export function addEvent(s, when, part, title, at = null) {
     s.events.push(x);
     return x;
 }
+const many = v => Array.isArray(v) && Array.isArray(v[0]) ? v : [v];
 export function apply(s, c, d, at = null) {
     const arr = v => Array.isArray(v) ? v : [];
+    const riskKo = { safe: '안전', risky: '모험', costly: '대가', 안전: '안전', 모험: '모험', 대가: '대가' };
     s.options = arr(d.choices).filter(x => Array.isArray(x) && cut(x[1])).slice(0, c.choices).map(([k, v]) => [
-        [
-            '안전',
-            '모험',
-            '대가'
-        ].includes(k) ? k : '안전',
+        riskKo[String(k).toLowerCase()] || '안전',
         cut(v, 150)
     ]);
     if (!c.auto)
@@ -594,7 +661,7 @@ export function apply(s, c, d, at = null) {
     if (!c.step && Array.isArray(d.jump)) {
         const to = skipTo(s.now, d.jump[0], d.jump[1]);
         if (to)
-            next = to;
+            next = to + Math.floor(clamp(d.minutes, 0, 180));
         else
             issue(s, '시간 건너뛰기를 읽지 못해서 그대로 뒀어요 · ' + cut(String(d.jump), 40), at);
     }
@@ -608,25 +675,39 @@ export function apply(s, c, d, at = null) {
             s[k] = cut(d[k]);
     if (c.money) {
         s.cash += Math.round(clamp(d.cash, -100000000, 100000000));
-        let [n, q] = arr(d.item);
-        n = cut(n);
-        if (n && q) {
-            const i = s.bag.findIndex(x => x.split(' × ')[0] === n), v = clamp((i < 0 ? 0 : Number(s.bag[i].split(' × ')[1]) || 1) + Number(q), 0, 9999);
+        for (const v of many(d.item).slice(0, 6)) {
+            const [raw, q = 1] = arr(v), n = cut(raw), dq = Number(q) || 0;
+            if (!n || !dq)
+                continue;
+            const i = s.bag.findIndex(x => loose(bagItem(x).n) === loose(n)), old = i < 0 ? {
+                    n,
+                    d: '',
+                    q: 0
+                } : bagItem(s.bag[i]), left = clamp(old.q + dq, 0, 9999);
             if (i >= 0)
                 s.bag.splice(i, 1);
-            if (v)
-                s.bag.push(n + ' × ' + v);
+            if (left)
+                s.bag.push(bagText({
+                    ...old,
+                    q: left
+                }));
         }
     }
     if (c.plan) {
-        const list = Array.isArray(d.event?.[0]) ? d.event.slice(0, 4) : [d.event];
-        for (const v of list) {
-            const [when, part, title] = arr(v).map(x => cut(x));
+        for (const v of many(d.event).slice(0, 4)) {
+            const [when, part, title] = arr(v).map(x => cut(String(x ?? '')));
             if (title)
                 addEvent(s, when, part, title, at);
         }
-        if (cut(d.promise) && !s.promises.includes(cut(d.promise)))
-            s.promises.push(cut(d.promise));
+        const pr = cut(d.promise);
+        if (pr && !s.promises.some(x => loose(x) === loose(pr)))
+            s.promises.push(pr);
+        const kept = [d.kept].flat().map(x => loose(x)).filter(Boolean);
+        if (kept.length)
+            s.promises = s.promises.filter(x => !kept.some(k => loose(x).includes(k) || k.includes(loose(x))));
+        s.promises = s.promises.slice(-12);
+        // 두 달 넘게 지난 일정은 정리한다
+        s.events = s.events.filter(e => e.date >= dateOf(s.now - 60 * DAY));
     }
     for (const p of [
             s.me,
@@ -636,15 +717,17 @@ export function apply(s, c, d, at = null) {
         p.thought = '';
         p.effects = p.effects.filter(x => x.until > s.now);
     }
+    const rate = v => v === '느리게' || v === '천천히' ? 0.5 : v === '빠르게' ? 1.5 : 1;
     for (const x of arr(d.people).slice(0, 12)) {
-        if (!x || !cut(x.name))
+        if (!x || !cut(String(x.name ?? '')))
             continue;
-        const n = cut(x.name);
+        const n = isUser(x.name) ? '나' : cut(x.name);
         if (n !== '나')
             addPerson(s, n);
         const p = n === '나' ? s.me : s.persons[s.names.indexOf(n)];
         if (!p)
             continue;
+        const stage = p.stage;
         for (const k of [
                 'wear',
                 'body',
@@ -654,16 +737,16 @@ export function apply(s, c, d, at = null) {
             ])
             if (cut(x[k]) && !(k === 'thought' && n === '나') && (k !== 'stage' || c.relations) && (k !== 'thought' || c.thought))
                 p[k] = cut(x[k]);
+        // 사귀기 시작하면 기념일을 그날로 잡는다
+        if (n !== '나' && p.stage !== stage && !p.since && /연인|사귀|커플|부부|결혼|약혼|lover|dating|couple|married/i.test(p.stage))
+            p.since = dateOf(s.now);
         for (const k of [
-                ...c.stats ? [
-                    'hp',
-                    'mood'
-                ] : [],
+                ...c.stats ? ['hp'] : [],
                 ...c.relations ? fields : []
             ])
             if (Number.isFinite(x[k]) && x[k]) {
                 const old = p[k];
-                p[k] = clamp(old + Math.round(clamp(x[k], -20, 20) * (c.speed === '느리게' ? 0.5 : c.speed === '빠르게' ? 1.5 : 1)), fields.includes(k) ? -100 : 0, 100);
+                p[k] = clamp(old + Math.round(clamp(x[k], -20, 20) * rate(fields.includes(k) ? c.difficulty : c.speed)), fields.includes(k) ? -100 : 0, 100);
                 p.delta[k] = p[k] - old;
                 p.why[k] = cut(x.why) || '이유 미제공';
             }
@@ -671,16 +754,24 @@ export function apply(s, c, d, at = null) {
             for (const g of c.extra)
                 if (Number.isFinite(x.ex[g.n])) {
                     p.ex ??= {};
-                    p.ex[g.n] = clamp((p.ex[g.n] ?? 50) + Math.round(clamp(x.ex[g.n], -20, 20)), 0, 100);
+                    p.ex[g.n] = clamp((p.ex[g.n] ?? 50) + Math.round(clamp(x.ex[g.n], -20, 20) * rate(c.speed)), 0, 100);
                 }
-        const [name, reason, length] = arr(x.effect);
-        if (c.moods && cut(name)) {
-            p.effects.push({
-                name: cut(name, 12),
-                reason: cut(reason),
-                until: s.now + clamp(length || 90, 1, 10080)
-            });
-            p.effects = p.effects.slice(-12);
-        }
+        if (c.moods)
+            for (const v of many(x.effect).slice(0, 3)) {
+                const [name, reason, length, pts] = arr(v);
+                if (!cut(String(name ?? '')))
+                    continue;
+                const old = moodOf(p, s.now);
+                p.effects = [
+                    ...p.effects.filter(e => e.name !== cut(name, 12)),
+                    {
+                        name: cut(name, 12),
+                        reason: cut(String(reason ?? '')),
+                        until: s.now + clamp(length || 90, 1, 10080),
+                        pts: Math.round(clamp(pts, -20, 20) * rate(c.speed))
+                    }
+                ].slice(-12);
+                p.delta.mood = (p.delta.mood || 0) + moodOf(p, s.now) - old;
+            }
     }
 }

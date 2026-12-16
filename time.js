@@ -13,8 +13,8 @@ const pad = n => String(n).padStart(2, '0');
 const WEEK = '일월화수목금토';
 const WEEK_EN = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const DAY_WORDS = { 하루: 1, 이틀: 2, 사흘: 3, 나흘: 4, 닷새: 5, 엿새: 6, 이레: 7, 일주일: 7, 여드레: 8, 아흐레: 9, 열흘: 10, 보름: 15 };
-const COUNT = { 한: 1, 두: 2, 세: 3, 석: 3, 네: 4, 넉: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
-const NUM = '(\\d+|' + Object.keys(COUNT).join('|') + ')';
+const COUNT = { 한: 1, 두: 2, 세: 3, 석: 3, 네: 4, 넉: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const NUM = '(\\d+|' + Object.keys(COUNT).sort((a, b) => b.length - a.length).join('|') + ')';
 const count = x => COUNT[x] ?? Number(x);
 
 // 달을 더한다. 1월 31일의 한 달 뒤는 2월 말일이다.
@@ -52,7 +52,7 @@ function nextHoliday(now, name) {
 }
 
 // ── 말로 적은 날짜 읽기 ──
-export const partOf = t => /오전|아침|새벽|morning|dawn/i.test(t) ? '오전' : /오후|저녁|점심|한낮|밤|afternoon|evening|night|noon/i.test(t) ? '오후' : '';
+export const partOf = t => /오전|아침|새벽|morning|dawn|\bam\b/i.test(t) ? '오전' : /오후|저녁|점심|한낮|밤|afternoon|evening|night|noon|\bpm\b/i.test(t) ? '오후' : '';
 
 // '사흘 뒤', '다음 주 금요일', '크리스마스' → { date, approx, rel }. 날짜로 볼 수 없으면 null.
 export function parseWhen(text, now) {
@@ -74,19 +74,20 @@ export function parseWhen(text, now) {
     const later = '\\s*(?:쯤|정도)?\\s*(?:뒤|후|있다가|지나|later)';
     m = t.match(new RegExp('(' + Object.keys(DAY_WORDS).join('|') + ')' + later));
     if (m) return hit(today + DAY_WORDS[m[1]] * DAY);
-    m = t.match(new RegExp(NUM + '\\s*(일|주일?|달|개월|년|해|days?|weeks?|months?|years?)' + later)) || t.match(/in\s+(\d+)\s+(days?|weeks?|months?|years?)/);
+    m = t.match(new RegExp(NUM + '\\s*(일|주일?|달|개월|년|해|days?|weeks?|months?|years?)' + later)) || t.match(new RegExp('in\\s+' + NUM + '\\s+(days?|weeks?|months?|years?)'));
     if (m) {
         const n = count(m[1]), u = m[2];
         if (/^(일|day)/.test(u)) return hit(today + n * DAY);
         if (/^(주|week)/.test(u)) return hit(today + n * 7 * DAY);
         return hit(addMonths(today, /^(달|개월|month)/.test(u) ? n : n * 12), true);
     }
-    const ko = t.match(/([일월화수목금토])요일/), en = t.match(/\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/);
+    const ko = t.match(/([일월화수목금토])요일/), en = t.match(/\b(sun|mon|tue|wed|thu|fri|sat)(?:day|s|sday|nesday|rsday|urday|r|rs)?\b/);
     const wd = ko ? WEEK.indexOf(ko[1]) : en ? WEEK_EN.indexOf(en[1]) : -1;
     const weeks = /다다음\s*주|week after next/.test(t) ? 2 : /다음\s*주|담\s*주|next/.test(t) ? 1 : 0;
     const monday = today - (weekday(today) + 6) % 7 * DAY;
     if (wd >= 0) {
         if (weeks) return hit(monday + (weeks * 7 + (wd + 6) % 7) * DAY);
+        if (wd === weekday(today) && /이번\s*주|오늘|this/.test(t)) return hit(today);
         return hit(today + ((wd - weekday(today) + 6) % 7 + 1) * DAY);
     }
     if (/주말|weekend/.test(t)) {
@@ -97,7 +98,18 @@ export function parseWhen(text, now) {
     m = t.match(/다음\s*달\s*(\d{1,2})\s*일/);
     if (m) return hit(addMonths(toMin(dateOf(now).slice(0, 8) + '01'), 1) + (Math.min(28, m[1]) - 1) * DAY);
     if (/다음\s*달|next month/.test(t)) return hit(addMonths(today, 1), true);
-    if (/월말|이달\s*말|이번\s*달\s*말/.test(t)) return hit(monthEnd(now), true);
+    if (/월말|이달\s*말|이번\s*달\s*말|end of (?:the|this) month/.test(t)) return hit(monthEnd(now), true);
+    if (/연말|올해\s*말|end of (?:the|this) year/.test(t)) return hit(toMin(dateOf(now).slice(0, 4) + '-12-31'), true);
+    if (/내년|next year/.test(t)) return hit(addMonths(today, 12), true);
+    // '25일에'처럼 날만 말하면 이번 달, 이미 지났으면 다음 달의 그 날
+    m = t.match(/(?:^|[^\d])(\d{1,2})\s*일(?!\s*(?:쯤|정도)?\s*(?:뒤|후|있다가|지나|동안|간|째))/);
+    if (m && Number(m[1]) >= 1 && Number(m[1]) <= 31) {
+        const first = toMin(dateOf(now).slice(0, 8) + '01');
+        for (const base of [first, addMonths(first, 1)]) {
+            const d = dateOf(base).slice(0, 8) + pad(m[1]);
+            if (isDate(d) && toMin(d) >= today) return hit(toMin(d), false, false);
+        }
+    }
     if (/크리스마스|성탄|christmas/.test(t)) return hit(nextHoliday(now, '성탄절') ?? NaN);
     for (const name of ['설날', '추석', '새해', '어린이날', '한글날', '광복절']) if (t.includes(name)) return hit(nextHoliday(now, name) ?? NaN);
     m = t.match(/봄|여름|가을|겨울/);
@@ -107,7 +119,7 @@ export function parseWhen(text, now) {
         return hit(d, true);
     }
     if (/며칠|조만간|곧|soon|few days/.test(t)) return hit(today + 3 * DAY, true);
-    if (/오늘|이따|오전|오후|아침|저녁|오늘밤|today|tonight/.test(t)) return hit(today);
+    if (/오늘|이따|오전|오후|아침|점심|저녁|밤|새벽|today|tonight|this (?:morning|afternoon|evening)|later today/.test(t)) return hit(today);
     return null;
 }
 export const isSomeday = t => /언젠가|나중에|기한\s*없|평생|영원|항상|매일|someday|always/i.test(String(t ?? ''));
@@ -115,7 +127,7 @@ export const isSomeday = t => /언젠가|나중에|기한\s*없|평생|영원|�
 // '오후 3시 20분', '08:30', '저녁' → 하루 안의 분. 시각이 없으면 null.
 export function parseClock(text) {
     const t = String(text ?? '');
-    let m = t.match(/(\d{1,2}):(\d\d)/) || t.match(/(\d{1,2})\s*시(?!간)(?:\s*(\d{1,2})\s*분|\s*(반))?/);
+    let m = t.match(/(\d{1,2}):(\d\d)/) || t.match(/(\d{1,2})\s*시(?!간)(?:\s*(\d{1,2})\s*분|\s*(반))?/) || t.match(/(\d{1,2})\s*()(?=\s*(?:am|pm)\b)/i);
     if (m) {
         let h = Number(m[1]);
         const min = m[3] ? 30 : Number(m[2] || 0);
@@ -124,17 +136,26 @@ export function parseClock(text) {
         if (h === 12 && /오전|새벽|am/i.test(t)) h = 0;
         return h % 24 * 60 + min;
     }
-    for (const [re, h] of [[/새벽/, 4], [/아침|오전/, 8], [/점심|한낮|정오/, 12], [/오후/, 14], [/저녁/, 18], [/밤/, 22]]) if (re.test(t)) return h * 60;
+    for (const [re, h] of [[/새벽|dawn/i, 4], [/아침|오전|morning/i, 8], [/점심|한낮|정오|noon|midday/i, 12], [/오후|afternoon/i, 14], [/저녁|evening/i, 18], [/밤|night/i, 22]]) if (re.test(t)) return h * 60;
     return null;
 }
 
 // 장면이 건너뛴 시각. days는 숫자나 '사흘 뒤' 같은 말. 과거로 가면 null.
+// 같은 날로 말했는데 그 시각이 이미 지났으면(밤 10시에 '아침'), 다음 날 그 시각으로 본다.
 export function skipTo(now, days, clock) {
     const n = Number(days), at = parseClock(clock);
     const base = days !== '' && days != null && Number.isFinite(n) ? startOf(now) + Math.round(n) * DAY : toMin(parseWhen(days, now)?.date ?? '');
     if (!Number.isFinite(base)) return null;
-    const target = base + (at ?? (base > startOf(now) ? 8 * 60 : now - startOf(now)));
+    let target = base + (at ?? (base > startOf(now) ? 8 * 60 : now - startOf(now)));
+    if (target <= now && at != null && base === startOf(now) && !/오늘|today|tonight/i.test(String(days) + ' ' + String(clock))) target += DAY;
     return target > now && target - now <= 366 * 100 * DAY ? target : null;
+}
+
+// 사용자가 글 맨 앞에 '(다음 날 아침)', '[사흘 뒤]', '*3일 후*'처럼 적은 시간 건너뛰기. 없으면 null.
+export function markedSkip(text, now) {
+    const m = String(text ?? '').trim().match(/^[(\[*【<〈]+\s*([^()\[\]*【】<>〈〉\n]{1,24}?)\s*[)\]*】>〉]+/);
+    if (!m || /ooc|지시|메모/i.test(m[1]) || !/뒤|후|지나|다음\s*날|이튿날|내일|모레|아침|점심|저녁|밤|새벽|later|next|tomorrow|morning|evening|night/i.test(m[1])) return null;
+    return skipTo(now, m[1], m[1]);
 }
 
 // ── 반복 일정 ──

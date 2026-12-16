@@ -3603,3 +3603,24 @@ body.sp-live[data-mx-font="명조"] .sp-ui :is(input,button,select,textarea,h2,h
 body.sp-live:not([data-sp-theme="기존"]) #sp-root {
     backdrop-filter: none;
 }
+
+/* 가방 한 줄 : 이름 · 설명 · 수량 */
+#sp-root .mx-item {
+    align-items: center;
+}
+#sp-root .mx-item>span {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-wrap: anywhere;
+}
+#sp-root .mx-item>span small {
+    opacity: .7;
+    font-size: .85em;
+}
+#sp-root .mx-item>em {
+    font-style: normal;
+    opacity: .75;
+    white-space: nowrap;
+}

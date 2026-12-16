@@ -24,8 +24,14 @@ import {
     shiftTime,
     undoTime,
     cycleDay,
-    issue
-} from './core.js?v=030';
+    issue,
+    moodOf,
+    feelings,
+    bagItem,
+    bagText,
+    isUser,
+    langEn
+} from './core.js?v=040';
 import {
     DAY,
     clockOf as fmt,
@@ -36,8 +42,9 @@ import {
     REPEATS,
     dday,
     daysAway,
-    longDate
-} from './time.js?v=030';
+    longDate,
+    markedSkip
+} from './time.js?v=040';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -96,15 +103,29 @@ function load() {
     };
     activeChat = idOf();
     fold = !!c.folded;
+    const saved = ctx().chatMetadata?.[key];
     s = {
         ...initial(),
-        ...structuredClone(ctx().chatMetadata?.[key] || {})
+        ...structuredClone(saved || {})
     };
+    if (!saved)
+        s.cash = Number(c.startCash) || 0;
     tidyState(s);
     editing = 0;
     if (!c.rev) {
         c.holidays = true;
         c.rev = 1;
+    }
+    if (c.rev < 2) {
+        // 0.4.0 : 수치 이름을 그대로 AI에 보내고, 관계 난이도는 세 단계로
+        if (c.labels[0] === 'H')
+            c.labels[0] = '체력';
+        if (c.labels[1] === 'M')
+            c.labels[1] = '기분';
+        if (c.difficulty === '기존')
+            c.difficulty = '보통';
+        c.rev = 2;
+        config();
     }
     if (!s.names.length && ctx().characterId != null)
         addPerson(s, ctx().name2);
@@ -245,7 +266,7 @@ async function ask() {
         return;
     const p = current(), id = activeChat, who = name(), values = Object.fromEntries(Object.keys(keys).filter(k => k !== 'now').map(k => [
             k,
-            Object.hasOwn(s, k) ? s[k] : p[k]
+            Object.hasOwn(s, k) ? s[k] : k === 'mood' ? moodOf(p, s.now) : p[k]
         ]));
     if (/오류|틀린|잘못|문제/.test(q) && /뭐|무엇|있|알려|말해|목록|[?？]/.test(q)) {
         const n = s.issues.length;
@@ -288,9 +309,8 @@ async function ask() {
         render();
         try {
             const out = await ctx().generateQuietPrompt({
-                quietPrompt: '미트볼 고양이 도우미. 한국어로 짧게 답하고 명시한 변경만 최종값으로 제안. JSON만 {"say":"답","edits":{}}. 현재 인물 ' + who + ' 상태 ' + JSON.stringify(values) + ' 요청 ' + q,
-                skipWIAN: true,
-                responseLength: 360
+                quietPrompt: 'You are a small helper inside a roleplay state tracker. Answer the request briefly and kindly in Korean. Propose only the changes the user clearly asked for, as final values, using these keys: ' + Object.keys(values).join(', ') + '. Return JSON only: {"say":"answer in Korean","edits":{"key":value}}. Character: ' + who + '. Current values: ' + JSON.stringify(values) + '. Request: ' + q,
+                skipWIAN: true
             });
             const r = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1));
             data = r.edits || {};
@@ -328,7 +348,9 @@ function applyHelp() {
     if (!list.length)
         return;
     remember('도우미');
-    for (const [k, v] of list) {
+    for (let [k, v] of list) {
+        if (k === 'mood')
+            v = clamp(v - moodOf(current(), s.now) + current().mood, -100, 200);
         if (k === 'now') {
             shiftTime(s, v - s.now, s.times.findLast(x => x.at != null)?.at ?? null);
             issue(s, '시간을 ' + longDate(dateOf(v)) + ' ' + fmt(v) + '로 바로잡았어요');
@@ -417,6 +439,8 @@ function toolrow() {
 }
 
 // ── 첫 화면 (상태창) ──
+const left = n => n >= 1440 ? Math.round(n / 1440) + '일 남음' : n >= 60 ? Math.round(n / 60) + '시간 남음' : Math.ceil(n) + '분 남음';
+
 function moods(p) {
     let list = p.effects.filter(e => e.until > s.now);
     if (person < 0 && s.cycle && s.now >= toMin(s.cycle) && Math.floor((s.now - toMin(s.cycle)) / 1440) % s.interval < s.days)
@@ -433,8 +457,9 @@ function moods(p) {
         sum.set(x.name, (sum.get(x.name) || 0) + 1);
     list.sort((a, b) => sum.get(b.name) - sum.get(a.name));
     let n = list[0]?.name || '평온', count = sum.get(n) || 0;
-    const tone = /화|격노|분노|짜증/.test(n) ? '#e97767' : /피곤|슬픔|피로|불안/.test(n) ? '#989ad4' : /기쁨|행복|긴장/.test(n) ? '#f1bb61' : /설렘|사랑|수줍/.test(n) ? '#f685ae' : '#87bca6';
-    const icons = list.map((x, i) => b('mood:' + i, /피로|피곤/.test(x.name) ? '🥱' : /화|격노/.test(x.name) ? '💢' : /설렘|사랑/.test(x.name) ? '💗' : /긴장/.test(x.name) ? '😳' : '🌱', false, x.name + ' · ' + x.reason + ' · ' + Math.ceil(x.until - s.now) + '분 남음'));
+    const pts = list.reduce((a, x) => a + (Number(x.pts) || 0), 0);
+    const tone = /화|격노|분노|짜증/.test(n) ? '#e97767' : /피곤|슬픔|피로|불안|우울|외로/.test(n) ? '#989ad4' : /기쁨|행복|긴장/.test(n) ? '#f1bb61' : /설렘|사랑|수줍/.test(n) ? '#f685ae' : pts < 0 ? '#989ad4' : pts > 0 ? '#f1bb61' : '#87bca6';
+    const icons = list.map((x, i) => b('mood:' + i, /피로|피곤/.test(x.name) ? '🥱' : /화|격노/.test(x.name) ? '💢' : /설렘|사랑/.test(x.name) ? '💗' : /긴장/.test(x.name) ? '😳' : '🌱', false, x.name + (x.pts ? ' ' + (x.pts > 0 ? '+' : '') + x.pts : '') + (x.reason ? ' · ' + x.reason : '') + ' · ' + left(x.until - s.now)));
     return {
         tone,
         count,
@@ -476,8 +501,6 @@ async function showArt(img, v, person) {
     try {
         const norm = x => String(x || '').normalize('NFKC').trim().toLowerCase();
         const alias = {
-            로우: 'law',
-            루피: 'luffy',
             happy: 'smile',
             joy: 'smile',
             happiness: 'smile',
@@ -495,7 +518,7 @@ async function showArt(img, v, person) {
             설렘: 'embarrassed',
             놀람: 'surprised'
         };
-        const word = x => alias[norm(x)] || norm(x), id = word(p.prefix || (/루피|luffy/i.test(who) ? 'Luffy' : who));
+        const word = x => alias[norm(x)] || norm(x), id = word(p.prefix || who);
         const av = ch?.avatar?.replace(/\.[^.]+$/, '');
         const override = ctx().extensionSettings.expressionOverrides?.find(x => x.name === av)?.path;
         const folders = [
@@ -504,8 +527,7 @@ async function showArt(img, v, person) {
             who,
             av,
             s.names[0],
-            ctx().name2,
-            ...person < 0 && id === 'luffy' ? ['Law'] : []
+            ctx().name2
         ].filter(Boolean);
         for (const folder of new Set(folders)) {
             if (!sprites.has(folder))
@@ -574,26 +596,24 @@ function home() {
         const k = fields[offset + j], d = other.delta[k] || 0;
         return ib('rel:' + j, j ? 'trust' : 'heart', (j ? '신뢰' : '호감') + ' ' + other[k], (d > 0 ? '+' : '') + d);
     }).join('') + '</div>' : '';
-    const rt = c.stats ? '<div class=sp-gauges>' + [
-        [
-            '체력',
-            p.hp,
-            c.labels[0],
-            c.colors[0]
-        ],
-        [
-            '기분',
-            p.mood,
-            c.labels[1],
-            c.colors[1]
-        ],
-        ...c.extra.map(x => [
+    const gauges = [
+        ...c.stats ? [[
+                c.labels[0],
+                p.hp,
+                c.colors[0]
+            ]] : [],
+        ...c.moods ? [[
+                c.labels[1],
+                moodOf(p, s.now),
+                c.colors[1]
+            ]] : [],
+        ...c.stats ? c.extra.map(x => [
             x.n,
             p.ex?.[x.n] ?? 50,
-            x.n,
             x.color
-        ])
-    ].map(([full, v, label, color]) => '<button data-act="edit" title="' + esc(full) + ' ' + v + '">' + esc(cut(label, 3)) + '<i><u style="height:' + clamp(v, 0, 100) + '%;background:' + esc(color) + '"></u></i></button>').join('') + '</div>' : '';
+        ]) : []
+    ];
+    const rt = gauges.length ? '<div class=sp-gauges>' + gauges.map(([label, v, color]) => '<button data-act="edit" title="' + esc(label) + ' ' + v + '">' + esc(cut(label, 2)) + '<i><u style="height:' + clamp(v, 0, 100) + '%;background:' + esc(color) + '"></u></i></button>').join('') + '</div>' : '';
     const events = [...s.events].sort((a, b) => a.date.localeCompare(b.date)).filter(x => x.date >= dateOf(s.now)).slice(0, 3);
     let band = [
         ...c.plan ? routineOn(dateOf(s.now)).map(x => x.part + ' ' + x.title) : [],
@@ -605,15 +625,18 @@ function home() {
     ].filter(Boolean).join('　 ·　 ');
     const tape = band ? '<button class=sp-tape data-act="달력"><span>' + esc((band + '　　 ✧　　 ').repeat(2)) + '</span></button>' : '';
     let body = '<div class=sp-stage style="--glow:' + m.tone + ';--light:' + (c.moods ? Math.min(0.86, 0.16 + m.count * 0.19) : 0) + '"><div class=sp-portraits><div class=sp-fallback>✿</div>' + (c.art ? '<img id=sp-art hidden alt="" data-act="thought">' : '') + '</div>' + '<div class=sp-switch>' + b('left', '‹') + b('edit', name()) + b('right', '›') + '</div>' + (c.moods ? m.html : '') + lt + rt + (c.thought && person >= 0 && p.thought ? '<div class=sp-think>' + esc(p.thought) + '</div>' : '') + '<button id=sp-info data-act="dismiss" hidden></button></div>';
-    return tape + body + '<div class=sp-pockets>' + (c.money ? ib('wallet', 'wallet', '지갑', s.cash.toLocaleString() + c.unit) + ib('bag', 'bag', '가방', '가방') : '') + ib('wear', 'wear', '차림새', '차림새') + (c.assistant ? '<button type=button data-act=cat title="미트볼 도우미">' + face('idle') + '</button>' : '') + '</div><div id=sp-inline>' + inline() + '</div>';
+    return tape + body + '<div class=sp-pockets>' + (c.money ? ib('wallet', 'wallet', '지갑' + (c.unit !== '원' && c.rate > 0 ? ' · 약 ' + Math.round(s.cash * c.rate).toLocaleString() + '원' : ''), s.cash.toLocaleString() + c.unit) + ib('bag', 'bag', '가방', '가방' + (s.bag.length ? ' ' + s.bag.length : '')) : '') + ib('wear', 'wear', '차림새', '차림새') + (c.assistant ? '<button type=button data-act=cat title="도우미">' + face('idle') + '</button>' : '') + '</div><div id=sp-inline>' + inline() + '</div>';
 }
 
 function inline() {
     const p = current();
     if (note === 'wallet')
-        return box(input('잔액', 'cash', s.cash, 'number') + input('단위', 'c.unit', c.unit) + input('1단위 ≈ 원', 'c.rate', c.rate, 'number') + '<small>약 ' + (s.cash * c.rate).toLocaleString() + '원</small>');
+        return box(input('잔액', 'cash', s.cash, 'number') + input('화폐 이름', 'c.unit', c.unit) + (c.unit === '원' ? '<small>코인, 골드처럼 바꾸면 원으로 대략 얼마인지 적을 수 있어요.</small>' : input('1' + c.unit + '은 대략 몇 원', 'c.rate', c.rate, 'number') + '<small>' + s.cash.toLocaleString() + c.unit + ' ≈ ' + Math.round(s.cash * c.rate).toLocaleString() + '원 · AI도 이 값으로 물건값을 맞춰요</small>'));
     if (note === 'bag')
-        return box(s.bag.map((x, i) => row(esc(x), b('drop:' + i, '×'))).join('') + row('<input id=sp-item placeholder="물건 이름 · 설명">', '<input type=number id=sp-num min=1 value=1>', b('additem', '추가')));
+        return box((s.bag.length ? '' : '<small>가방이 비어 있어요. 이야기에서 얻거나 쓴 물건은 저절로 들어오고 빠져요.</small>') + s.bag.map((x, i) => {
+            const it = bagItem(x);
+            return '<div class="sp-row mx-item"><span>' + esc(it.n) + (it.d ? '<small>' + esc(it.d) + '</small>' : '') + '</span><em>× ' + it.q + '</em>' + b('drop:' + i, it.q > 1 ? '−' : '×', false, it.q > 1 ? '하나 빼기' : '버리기') + '</div>';
+        }).join('') + row('<input id=sp-item maxlength=60 placeholder="물건 이름 · 설명 (설명은 안 적어도 돼요)">', '<input type=number id=sp-num min=1 value=1 aria-label="수량">', b('additem', '추가')));
     if (note === 'wear')
         return box(input(name() + ' 차림새', 'p.wear', p.wear) + input('몸 상태', 'p.body', p.body));
     if (note === 'cat')
@@ -659,18 +682,18 @@ function dayPanel() {
 
 function calendar() {
     const now = dateOf(s.now), next = [...s.events].filter(x => x.date >= now).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8), shown = Number(month.slice(0, 4)) === Number(now.slice(0, 4)) ? '' : Number(month.slice(0, 4)) + '년 ';
-    return box(row(b('prev', '‹', false, '지난달'), shown + Number(month.slice(-2)) + '월', b('next', '›', false, '다음 달')) + monthGrid() + dayPanel()) + (next.length || s.promises.length ? box('<h3>다가오는 일</h3>' + next.map(x => eventRow(x, dday(x.date, s.now))).join('') + s.promises.map((x, i) => '<div class=mx-ev><em>약속</em><span>' + esc(x) + '</span>' + b('done:' + i, '지켰어요') + '</div>').join('')) : '') + box('<h3>시간 맞추기</h3>' + row(b('advance:30', '+30분'), b('advance:180', '+3시간'), b('advance:1440', '+하루')) + input('직접 이동', 'now', now + 'T' + fmt(s.now), 'datetime-local') + select('턴당 시간', 'step', c.step ? c.step + '분' : '자유', [
+    return box(row(b('prev', '‹', false, '지난달'), shown + Number(month.slice(-2)) + '월', b('next', '›', false, '다음 달')) + monthGrid() + dayPanel()) + (next.length || s.promises.length ? box('<h3>다가오는 일</h3>' + next.map(x => eventRow(x, dday(x.date, s.now))).join('') + s.promises.map((x, i) => '<div class=mx-ev><em>약속</em><span>' + esc(x) + '</span>' + b('done:' + i, '끝났어요', false, '지켰거나 없던 일이 됐으면 눌러요') + '</div>').join('')) : '') + box('<h3>시간 맞추기</h3>' + row(b('advance:30', '+30분'), b('advance:180', '+3시간'), b('morning', '다음 날 아침'), b('advance:10080', '+1주')) + input('직접 이동', 'now', now + 'T' + fmt(s.now), 'datetime-local') + select('턴당 시간', 'step', c.step ? c.step + '분' : '자유', [
         '자유',
         '10분',
         '30분',
         '60분'
-    ]) + (s.times.length ? '<div class=mx-times><b>시간이 넘어간 기록</b>' + s.times.map((x, i) => '<div class=mx-ev><em>' + (x.at == null ? '직접' : '#' + x.at) + '</em><span>' + longDate(dateOf(x.from)) + ' ' + fmt(x.from) + ' → ' + longDate(dateOf(x.to)) + ' ' + fmt(x.to) + '</span>' + b('undoTime:' + i, '되돌리기') + '</div>').reverse().join('') + '<small>되돌리면 그 뒤에 ‘사흘 뒤’처럼 적힌 일정도 같이 옮겨요.</small></div>' : '')) + box('<h3>표시와 주기</h3>' + toggle('명절 · 공휴일', 'holidays', c.holidays) + toggle('일정 알림', 'remind', c.remind) + input('생리 주기 시작', 'cycle', s.cycle, 'date') + input('간격 (일)', 'interval', s.interval, 'number') + input('기간 (일)', 'days', s.days, 'number'));
+    ]) + (s.times.length ? '<div class=mx-times><b>시간이 넘어간 기록</b>' + s.times.map((x, i) => '<div class=mx-ev><em>' + (x.at == null ? '직접' : '#' + x.at) + '</em><span>' + longDate(dateOf(x.from)) + ' ' + fmt(x.from) + ' → ' + longDate(dateOf(x.to)) + ' ' + fmt(x.to) + '</span>' + b('undoTime:' + i, '되돌리기') + '</div>').reverse().join('') + '<small>되돌리면 그 뒤에 ‘사흘 뒤’처럼 적힌 일정도 같이 옮겨요.</small></div>' : '') + '<small>글 맨 앞에 (다음 날 아침), [사흘 뒤]처럼 적으면 그만큼 시간을 넘겨요.</small>') + box('<h3>표시와 주기</h3>' + toggle('명절 · 공휴일', 'holidays', c.holidays) + toggle('일정 알림', 'remind', c.remind) + input('생리 주기 시작', 'cycle', s.cycle, 'date') + input('간격 (일)', 'interval', s.interval, 'number') + input('기간 (일)', 'days', s.days, 'number'));
 }
 const stops = () => (s.route || '').split(/→|->|,/).map(x => x.trim()).filter(Boolean);
 
 const routeBox = () => {
     const list = stops();
-    return box('<h3>노선도</h3>' + (list.length ? '<ol class=mx-route>' + list.map((x, i) => '<li class="' + (x === s.place ? 'here' : '') + '">' + b('stop:' + i, x) + '</li>').join('') + '</ol>' : '') + input('장소 잇기', 'route', s.route || '') + '<small>항구 → 시장 → 배 처럼 적으면 노선이 되고, 누르면 그곳으로 옮겨요.</small>');
+    return box('<h3>노선도</h3>' + (list.length ? '<ol class=mx-route>' + list.map((x, i) => '<li class="' + (s.place && (x === s.place || s.place.includes(x)) ? 'here' : '') + '">' + b('stop:' + i, x) + '</li>').join('') + '</ol>' : '') + input('장소 잇기', 'route', s.route || '') + '<small>집 → 역 → 학교처럼 적으면 노선이 되고, 누르면 그곳으로 옮겨요. AI도 이 길을 알고 써요.</small>');
 };
 // ── 하위 화면 ──
 const sizes = [
@@ -781,7 +804,7 @@ function secretPage() {
             '전역'
         ])];
     const field = (id, title, v, ph, max) => '<div class=mx-field><label for=' + id + '>' + title + '</label><input id=' + id + ' maxlength=' + max + ' value="' + esc(v) + '" placeholder="' + ph + '"></div>';
-    return (s.secrets.length ? '<div class=mx-secs>' + s.secrets.map(secretCard).join('') + '</div>' : '<div class=mx-empty>' + icon('lock') + '<b>아직 적어 둔 비밀이 없어요</b><span>들키면 안 되는 일, 둘만 아는 일을 적어 두세요.</span></div>') + '<section class=mx-new><h3>' + (e ? '고치기' : '새로 적기') + '</h3>' + pick('sp-kind', '종류', Object.entries(kindIcon), d.kind) + pick('sp-owner', '누구의', owners.map(n => [n]), d.owner) + '<div class=mx-field><label for=sp-secret>내용</label><textarea id=sp-secret rows=3 maxlength=600 placeholder="예) 동맹 전부터 좋아했지만 숨기고 있다">' + esc(d.text) + '</textarea></div>' + field('sp-when', '언제 밝혀져도 되나요', d.when === '직접 공개' ? '' : d.when, '비워 두면 내가 직접 밝힐 때까지', 60) + '<details class=mx-deep' + (more ? ' open' : '') + '><summary>더 단단히 숨기기<small>안 적어도 돼요</small></summary><fieldset class="mx-pick sp-knows"><legend>이미 아는 사람</legend><div>' + owners.filter(n => n !== '전역').map(n => '<label><input type=checkbox name=sp-knows value="' + esc(n) + '" ' + (d.knows.includes(n) ? 'checked' : '') + '><span>' + esc(n) + '</span></label>').join('') + '</div></fieldset>' + field('sp-signs', '나오면 알려 줄 낱말 · 쉼표로 나눠요', d.signs.join(', '), '예) 흉터, 고백, 첫눈에', 160) + field('sp-shows', '티 내도 되는 것', d.shows, '예) 눈이 마주치면 모자를 눌러쓴다', 100) + field('sp-cover', '남들 눈에 보이는 모습', d.cover, '예) 루피를 귀찮아하는 사람', 100) + '</details>' + (e ? row(b('cancelSecret', '취소'), b('secret', '고친 내용 저장', true)) : b('secret', '저장', true)) + '</section>' + box(toggle('이야기에서 새 비밀 찾아 넣기', 'secretAuto', c.secretAuto) + '<small>' + (c.auto ? '본편 답에 함께 받아요. AI를 따로 부르지 않아요.' : '설정에서 ‘본편에서 상태 변화 받기’를 켜야 작동해요.') + '</small>') + '<p class=mx-foot>내용은 숨기는 방법과 함께 본편 AI에 보내요. 가끔은 AI가 흘릴 수 있어서, 낱말을 적어 두면 바로 알려 드려요.</p>';
+    return (s.secrets.length ? '<div class=mx-secs>' + s.secrets.map(secretCard).join('') + '</div>' : '<div class=mx-empty>' + icon('lock') + '<b>아직 적어 둔 비밀이 없어요</b><span>들키면 안 되는 일, 둘만 아는 일을 적어 두세요.</span></div>') + '<section class=mx-new><h3>' + (e ? '고치기' : '새로 적기') + '</h3>' + pick('sp-kind', '종류', Object.entries(kindIcon), d.kind) + pick('sp-owner', '누구의', owners.map(n => [n]), d.owner) + '<div class=mx-field><label for=sp-secret>내용</label><textarea id=sp-secret rows=3 maxlength=600 placeholder="예) 처음 만난 날부터 좋아했지만 숨기고 있다">' + esc(d.text) + '</textarea></div>' + field('sp-when', '언제 밝혀져도 되나요', d.when === '직접 공개' ? '' : d.when, '비워 두면 내가 직접 밝힐 때까지', 60) + '<details class=mx-deep' + (more ? ' open' : '') + '><summary>더 단단히 숨기기<small>안 적어도 돼요</small></summary><fieldset class="mx-pick sp-knows"><legend>이미 아는 사람</legend><div>' + owners.filter(n => n !== '전역').map(n => '<label><input type=checkbox name=sp-knows value="' + esc(n) + '" ' + (d.knows.includes(n) ? 'checked' : '') + '><span>' + esc(n) + '</span></label>').join('') + '</div></fieldset>' + field('sp-signs', '나오면 알려 줄 낱말 · 쉼표로 나눠요', d.signs.join(', '), '예) 흉터, 고백, 첫눈에', 160) + field('sp-shows', '티 내도 되는 것', d.shows, '예) 눈이 마주치면 먼저 시선을 피한다', 100) + field('sp-cover', '남들 눈에 보이는 모습', d.cover, '예) 무뚝뚝하고 관심 없어 보이는 사람', 100) + '</details>' + (e ? row(b('cancelSecret', '취소'), b('secret', '고친 내용 저장', true)) : b('secret', '저장', true)) + '</section>' + box(toggle('이야기에서 새 비밀 찾아 넣기', 'secretAuto', c.secretAuto) + '<small>' + (c.auto ? '본편 답에 함께 받아요. AI를 따로 부르지 않아요.' : '설정에서 ‘본편에서 상태 변화 받기’를 켜야 작동해요.') + '</small>') + '<p class=mx-foot>내용은 숨기는 방법과 함께 본편 AI에 보내요. 가끔은 AI가 흘릴 수 있어서, 낱말을 적어 두면 바로 알려 드려요.</p>';
 }
 
 function formState() {
@@ -905,16 +928,16 @@ function page() {
     case '세부':
         return extraPage();
     case '시작':
-        return box('<h3>처음 만나는 장면 ˙ᵕ˙</h3><p>계절을 고르거나 날짜를 직접 정해요.</p>' + row(...[
+        return box('<h3>처음 만나는 장면 ˙ᵕ˙</h3><p>계절만 골라도 날짜가 정해져요. 연도와 시각은 아래에서 바꿀 수 있어요.</p>' + row(...[
             '봄',
             '여름',
             '가을',
             '겨울'
-        ].map((v, i) => b('season:' + i, v))) + input('날짜', 'now', dateOf(s.now) + 'T' + fmt(s.now), 'datetime-local') + input('장소', 'place', s.place) + input('날씨', 'weather', s.weather) + input('잔액', 'cash', s.cash, 'number') + input('화폐', 'c.unit', c.unit) + '<p>' + s.names.map(esc).join(' · ') + '</p>' + row('<input id=sp-new placeholder="주요 인물 이름">', b('new', '추가')) + b('start', '이 대화에서 시작', true) + '<p>상태는 대화별로 저장돼요. 별도 AI 호출 없이 본편에 변경값을 함께 요청해요.</p>');
+        ].map((v, i) => b('season:' + i, v, Math.floor((Number(dateOf(s.now).slice(5, 7)) % 12) / 3) === (i + 1) % 4))) + input('날짜', 'now', dateOf(s.now) + 'T' + fmt(s.now), 'datetime-local') + input('장소', 'place', s.place) + input('날씨', 'weather', s.weather) + input('잔액 · 다음 대화도 이 돈으로 시작', 'cash', s.cash, 'number') + input('화폐', 'c.unit', c.unit) + (s.names.length ? row(...s.names.map((n, i) => b('unname:' + i, n + ' ×', false, '빼기'))) : '') + row('<input id=sp-new placeholder="주요 인물 이름">', b('new', '추가')) + b('start', '이 대화에서 시작', true) + '<p>상태는 대화별로 저장돼요. AI를 따로 부르지 않고 본편 답에 변화를 함께 받아요.</p>');
     case '달력':
         return calendar();
     case 'edit':
-        return b('에셋', '에셋 관리 · 사진 추가') + box('<h3>' + esc(name()) + '</h3>' + input('체력', 'p.hp', p.hp, 'number') + input('기분', 'p.mood', p.mood, 'number') + c.extra.map(x => input(x.n, 'x.' + x.n, p.ex?.[x.n] ?? 50, 'number')).join('') + input('차림새', 'p.wear', p.wear) + input('몸 상태', 'p.body', p.body) + input('에셋 폴더', 'p.folder', p.folder || '') + input('파일명 앞 이름', 'p.prefix', p.prefix || '') + input('표정 태그', 'p.feel', p.feel) + input('장소', 'place', s.place) + input('날씨', 'weather', s.weather) + (person < 0 ? '' : input('관계', 'p.stage', p.stage) + input('기념 시작일', 'p.since', p.since, 'date') + fields.map((k, j) => input((j < 2 ? '상대 → 나 ' : '나 → 상대 ') + (j % 2 ? '신뢰' : '호감'), 'p.' + k, p[k], 'number')).join('')) + row('<input id=sp-em placeholder="감정"><input id=sp-reason placeholder="이유">', b('em', '＋')) + p.effects.map((e, i) => row(esc(e.name + ' · ' + e.reason), b('delEm:' + i, '×'))).join('') + b('인물', '완료', true));
+        return b('에셋', '에셋 관리 · 사진 추가') + box('<h3>' + esc(name()) + '</h3>' + (c.stats ? input(c.labels[0], 'p.hp', p.hp, 'number') : '') + (c.moods ? input(c.labels[1], 'p.mood', moodOf(p, s.now), 'number') : '') + (c.stats ? c.extra.map(x => input(x.n, 'x.' + x.n, p.ex?.[x.n] ?? 50, 'number')).join('') : '') + input('차림새', 'p.wear', p.wear) + input('몸 상태', 'p.body', p.body) + input('에셋 폴더', 'p.folder', p.folder || '') + input('파일명 앞 이름', 'p.prefix', p.prefix || '') + input('표정 태그', 'p.feel', p.feel) + input('장소', 'place', s.place) + input('날씨', 'weather', s.weather) + (person < 0 ? '' : input('관계', 'p.stage', p.stage) + input('기념 시작일', 'p.since', p.since, 'date') + fields.map((k, j) => input((j < 2 ? '상대 → 나 ' : '나 → 상대 ') + (j % 2 ? '신뢰' : '호감'), 'p.' + k, p[k], 'number')).join('')) + (c.moods ? row('<input id=sp-em placeholder="감정 · 예) 설렘 +5">' + '<input id=sp-reason placeholder="이유">', b('em', '＋')) + feelings(p, s.now).map(e => row(esc(e.name + (e.pts ? ' ' + (e.pts > 0 ? '+' : '') + e.pts : '') + (e.reason ? ' · ' + e.reason : '')), b('delEm:' + p.effects.indexOf(e), '×'))).join('') : '') + b('인물', '완료', true));
     case '장면':
         return box('<b>등장인물</b>' + toggle('☾ 방해 금지', 'quiet', s.quiet) + (s.quiet ? '<p>새 인물·사건·연락·퇴장·강제 마무리를 모두 막아요.</p>' : row(...[
             '자유',
@@ -946,9 +969,9 @@ function page() {
             auto: '본편에서 상태 변화 받기',
             art: '에셋',
             multi: '등록 인물 함께 표시 · 최대 3명',
-            relations: '관계',
-            moods: '무드렛',
-            stats: '수치',
+            relations: '관계 · 호감',
+            moods: '기분 · 감정',
+            stats: '체력 · 추가 수치',
             thought: '속마음',
             plan: '일정 · 약속',
             money: '지갑 · 가방',
@@ -965,7 +988,7 @@ function page() {
             '6',
             '11',
             '15'
-        ]) + c.labels.map((x, i) => row(input('표시', 'label' + i, x), input('색', 'color' + i, c.colors[i], 'color'))).join('') + c.extra.map((x, i) => row('<b>' + esc(x.n) + '</b>', input('색', 'extra' + i, x.color, 'color'), ib('delGauge:' + i, 'close', '수치 지우기'))).join('') + (c.extra.length < 3 ? row('<input id=sp-gauge maxlength=6 placeholder="새 수치 이름 · 예) 질투">', b('addGauge', '추가')) : '') + '<small>H · M 말고 3개까지 더 만들 수 있어요. 인물마다 따로 기록돼요.</small>') + box(b('export', '상태·설정 백업') + '<label class=sp-import>백업 불러오기<input type=file id=sp-file accept=".json"></label>');
+        ]) + c.labels.map((x, i) => row(input(i ? '기분 이름' : '체력 이름', 'label' + i, x), input('색', 'color' + i, c.colors[i], 'color'))).join('') + c.extra.map((x, i) => row('<b>' + esc(x.n) + '</b>', input('색', 'extra' + i, x.color, 'color'), ib('delGauge:' + i, 'close', '수치 지우기'))).join('') + (c.extra.length < 3 ? row('<input id=sp-gauge maxlength=6 placeholder="새 수치 이름 · 예) 질투">', b('addGauge', '추가')) : '') + '<small>이름을 바꾸면 AI에도 그 이름으로 보내요. 수치는 3개까지 더 만들 수 있고 인물마다 따로 기록돼요. 기분은 감정이 생기면 오르내렸다가 감정이 끝나면 돌아와요.</small>') + box(b('export', '상태·설정 백업') + '<label class=sp-import>백업 불러오기<input type=file id=sp-file accept=".json"></label>');
     default:
         return '';
     }
@@ -984,6 +1007,7 @@ function controls() {
         대가: '💸 대가'
     }[risk] || '안전') + '</em>' + esc(t) + '</button>').join('') + '</div>' : '';
     bar.innerHTML = ooc ? '<div class=mx-ooc><b>OOC</b><span>이야기는 멈춰 있어요</span>' + toggle('상태 전달', 'pass', pass) + b('ooc', '끝내기') + '</div>' : choices;
+    const shared = s.secrets.filter(x => x.kind === '둘만' && !x.open).length;
     if (editor)
         pop.innerHTML = '<header>' + icon('note') + '<b>지시</b>' + b('ooc', ooc ? 'OOC 끝내기' : 'OOC로 말하기', ooc) + ib('note', 'close', '닫기') + '</header>' + [
             [
@@ -992,9 +1016,9 @@ function controls() {
             ],
             [
                 '계속',
-                '예) 로우는 존댓말을 쓰지 않는다'
+                '예) 서로 반말을 쓴다'
             ]
-        ].map(([n, h], i) => '<div class=mx-field><label for=sp-note' + i + '>' + n + '</label><textarea id=sp-note' + i + ' rows=2 placeholder="' + h + '" data-note="' + i + '">' + esc(s.notes[i]) + '</textarea></div>').join('') + (c.presets.length ? '<div class=mx-sets>' + c.presets.map((p, i) => row(toggle(p.n, 'preset' + i, p.on), b('recall:' + i, '불러오기'), ib('delPreset:' + i, 'close', '삭제'))).join('') + '</div>' : '') + '<footer><small>적는 즉시 저장되고 다음 답부터 반영돼요.</small>' + b('saveNote', '묶음으로 저장') + '</footer>';
+        ].map(([n, h], i) => '<div class=mx-field><label for=sp-note' + i + '>' + n + '</label><textarea id=sp-note' + i + ' rows=2 placeholder="' + h + '" data-note="' + i + '">' + esc(s.notes[i]) + '</textarea></div>').join('') + (shared ? '<div class=mx-sets><small>둘만 아는 일 ' + shared + '개도 ‘계속’ 지시와 함께 보내요</small>' + b('비밀', '보기') + '</div>' : '') + (c.presets.length ? '<div class=mx-sets>' + c.presets.map((p, i) => row(toggle(p.n, 'preset' + i, p.on), b('recall:' + i, '불러오기'), ib('delPreset:' + i, 'close', '삭제'))).join('') + '</div>' : '') + '<footer><small>적는 즉시 저장되고 다음 답부터 반영돼요.</small>' + b('saveNote', '묶음으로 저장') + '</footer>';
     toolrow();
     notePopup();
 }
@@ -1011,11 +1035,11 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    const msg = conflict ? '이전 미트볼 첫사랑이 켜져 있어 지시와 화면이 겹치지 않도록 대기 중이에요.' : '';
-    gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + b('enable', conflict ? '기존 확장 끄고 미트볼 X 사용 · 새로고침' : c.enabled ? '열기' : '다시 사용') + '</section>';
+    const msg = conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
+    gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
     handle.hidden = on && !shut;
-    handle.innerHTML = ib('enable', 'panel', conflict ? '미트볼 X 전환' : '패널 열기');
+    handle.innerHTML = ib('enable', 'panel', '패널 열기');
     root.hidden = !on || shut;
     bar.hidden = buttons.hidden = translator.hidden = !on || !s.start;
     if (!on) {
@@ -1090,8 +1114,8 @@ function roll() {
 }
 // ── 에셋 ──
 let queue = [], processing = false, session = 0, undoInput = null;
-const persona = () => /루피|luffy/i.test(ctx().name1 || '') || /^(나|user|you)?$/i.test(ctx().name1 || '') && /^(law|로우)$/i.test(s.names[0] || '') ? 'Luffy' : ctx().name1 || '나';
-const tagID = x => String(x || '').replace(/루피/g, 'Luffy').replace(/로우/g, 'Law').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 40);
+const persona = () => ctx().name1 || '나';
+const tagID = x => String(x || '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 40);
 const prefix = () => tagID(current().prefix || (person < 0 ? persona() : name()));
 const folder = () => current().folder || s.names[0] || ctx().name2 || prefix();
 const labels = {
@@ -1125,7 +1149,7 @@ function clearQueue() {
 }
 
 function assetsPage() {
-    return box('<h3>' + esc(person < 0 ? '나 · ' + persona() : name()) + '</h3>' + row(b('owner:-1', '나', person < 0), ...s.names.map((n, i) => b('owner:' + i, n, i === person))) + input('폴더', 'p.folder', folder()) + input('파일명 앞 이름', 'p.prefix', prefix()) + input('표정', 'p.feel', current().feel) + '<small>예시 · Law 폴더에 Law와 Luffy를 함께 넣을 수 있어요. 새 폴더명은 사진 저장 시 만들어져요.</small>' + row(b('reloadArt', '다시 찾기'), b('인물', '상태창 보기')) + '<div id=mx-list></div>') + box('<h3>사진 추가</h3>' + select('긴 쪽 최대', 'maxSide', String(c.maxSide), [
+    return box('<h3>' + esc(person < 0 ? '나 · ' + persona() : name()) + '</h3>' + row(b('owner:-1', '나', person < 0), ...s.names.map((n, i) => b('owner:' + i, n, i === person))) + input('폴더', 'p.folder', folder()) + input('파일명 앞 이름', 'p.prefix', prefix()) + input('표정', 'p.feel', current().feel) + '<small>한 폴더에 여러 인물 사진을 함께 넣을 수 있어요. 파일명 앞 이름으로 구분해요. 새 폴더는 사진을 저장할 때 만들어져요.</small>' + row(b('reloadArt', '다시 찾기'), b('인물', '상태창 보기')) + '<div id=mx-list></div>') + box('<h3>사진 추가</h3>' + select('긴 쪽 최대', 'maxSide', String(c.maxSide), [
         '640',
         '960',
         '1280',
@@ -1391,7 +1415,7 @@ async function convertText(text, lang) {
     }
     return ctx().generateRaw({
         prompt: text,
-        systemPrompt: 'Translate the supplied passage to ' + lang + '. Return only the translation. Keep paragraph breaks and <me> tags. ' + c.gloss,
+        systemPrompt: 'Translate the supplied passage to ' + (langEn[lang] || lang) + '. Return only the translation. Keep paragraph breaks and <me> tags.' + (c.gloss ? ' Names and terms: ' + c.gloss : ''),
         trimNames: false
     });
 }
@@ -1477,11 +1501,11 @@ function extraPage() {
     ]) + select('표시 언어', 'smsLang', c.smsLang, [
         '기존',
         ...languages
-    ]) + select('대상', 'recipient', s.recipient || s.names[0], s.names) + row(b('sms', '문자'), b('call', '전화'), b('endCall', '종료')) + '<small>선택한 연락 방식은 본편 지시에 들어가요.</small><p>' + esc(s.line || '') + '</p>') + box('<h3>관계와 전개</h3>' + select('관계 난이도', 'difficulty', c.difficulty, [
-        '기존',
+    ]) + select('대상', 'recipient', s.recipient || s.names[0], s.names) + row(b('sms', '문자'), b('call', '전화'), b('endCall', '종료')) + '<small>문자를 누르면 메신저처럼 짧은 문자로, 전화를 누르면 목소리만 오가게 써요. 끝나면 종료를 눌러요.</small>' + (s.line ? '<p>' + esc((s.line === 'call' ? '통화 중 · ' : '문자 중 · ') + (s.recipient || s.names[0] || '')) + '</p>' : '') + (s.rules[2] ? '' : '<small>장면 탭에서 ‘외부 연락’을 막아 두면 먼저 연락은 오지 않아요.</small>')) + box('<h3>관계와 전개</h3>' + select('관계 진전', 'difficulty', c.difficulty, [
         '천천히',
+        '보통',
         '빠르게'
-    ]) + select('수치 변화', 'speed', c.speed, [
+    ]) + select('체력 · 기분 · 수치 변화', 'speed', c.speed, [
         '느리게',
         '보통',
         '빠르게'
@@ -1501,17 +1525,22 @@ function moreHint() {
     } : c, ooc, pass, dice);
     if (ooc)
         return text;
+    const to = s.recipient || s.names[0] || 'the other character', sms = langEn[c.smsLang];
     return [
         text,
-        c.art ? '사용자 ' + persona() + '의 상태와 표정은 people에 name="나"로만 표기.' : '',
-        c.target > 0 ? '본문 약 ' + clamp(c.target, 50, 15000) + '자.' : '',
-        c.difficulty !== '기존' ? '관계 진전 ' + c.difficulty : '',
-        c.quick && c.freq === '필요할 때' ? '중요한 갈림길에서만 choices 제공.' : '',
-        c.phone ? s.line : '',
-        !s.quiet && s.rules[2] && c.phone ? '연락은 등록 인물만. 선연락 ' + c.contact + ' 문자 언어 ' + c.smsLang : '',
-        c.touch ? '연인 사이에서만 합의된 자연스러운 스킨십 허용.' : '',
-        !s.quiet && c.encounters ? '관계에 맞는 작은 계기 허용.' : '',
-        !s.quiet && c.news ? '장면과 관련된 세계 소식 가끔 허용.' : ''
+        c.target > 0 ? 'Aim for about ' + clamp(c.target, 50, 15000) + ' characters of story text.' : '',
+        c.relations && c.difficulty === '천천히' ? 'Relationships warm up slowly; small gestures count for little.' : c.relations && c.difficulty === '빠르게' ? 'Relationships can move quickly when the moment earns it.' : '',
+        c.quick && c.freq === '필요할 때' ? 'Give choices only at real turning points.' : '',
+        c.phone && s.line === 'sms' ? 'The user is texting with ' + to + '. Write it as a text-message exchange: short separate messages, no physical scene.' + (sms ? ' Texts in ' + sms + '.' : '') : '',
+        c.phone && s.line === 'call' ? 'The user is on a phone call with ' + to + '. Voices only, no physical scene.' : '',
+        !s.quiet && s.rules[2] && c.phone ? 'Only registered characters call or text. They reach out first ' + ({
+            없음: 'never',
+            가끔: 'now and then',
+            자주: 'often'
+        }[c.contact] || 'now and then') + '.' + (sms && !s.line ? ' Texts in ' + sms + '.' : '') : '',
+        c.touch ? 'Between lovers only, natural consensual physical affection is welcome.' : '',
+        !s.quiet && c.encounters ? 'Small, fitting moments that move the relationship are welcome.' : '',
+        !s.quiet && c.news ? 'Occasional world news related to the scene is welcome.' : ''
     ].filter(Boolean).join('\n');
 }
 
@@ -1562,7 +1591,7 @@ function selectFeedback() {
             const fix = window.prompt(action === 'feedback' ? '다음 답에 반영할 내용' : action === 'correct' ? '수정 내용 · 다음 답에 반영' : '이 부분을 없는 일로 처리할 이유 (선택)', action === 'correct' ? quote : '');
             if (fix === null)
                 return;
-            s.notes[0] += (s.notes[0] ? '\n' : '') + '(OOC: 「' + quote + '」 ' + (action === 'erase' ? '없었던 일로 처리. ' : action === 'correct' ? '정정 → ' : '') + fix + ')';
+            s.notes[0] += (s.notes[0] ? '\n' : '') + '(OOC: "' + quote + '" ' + (action === 'erase' ? 'treat this as never having happened. ' : action === 'correct' ? 'correct it to: ' : '') + fix + ')';
             persist();
             editor = true;
             controls();
@@ -1596,13 +1625,8 @@ async function act(e) {
     e.stopPropagation();
     const [a, k] = el.dataset.act.split(':'), i = Number(k);
     if (a === 'enable') {
-        if (legacy()) {
-            if (!confirm('기존 미트볼 첫사랑을 비활성화하고 새로고침할까요? 파일과 기존 설정은 유지돼요.'))
-                return;
-            const ext = await import('/scripts/extensions.js');
-            await ext.disableExtension('third-party/meatball-first-love');
-            return;
-        }
+        if (legacy())
+            return tell('확장 관리에서 예전 버전을 끄고 새로고침해 주세요.');
         c.enabled = true;
         if (activeChat) {
             c.folded = fold = false;
@@ -1671,7 +1695,7 @@ async function act(e) {
         if (a === 'stop')
             s.place = stops()[i] || s.place;
         else {
-            s.line = a === 'endCall' ? '' : (s.recipient || s.names[0] || '상대') + (a === 'sms' ? '와 문자 대화' : '와 전화 통화');
+            s.line = a === 'endCall' ? '' : a;
             s.line && (c.phone = true);
             config();
         }
@@ -1843,6 +1867,8 @@ async function act(e) {
     }
     if (a === 'advance')
         return dateChange(s.now + i);
+    if (a === 'morning')
+        return dateChange(toMin(dateOf(s.now)) + DAY + 8 * 60);
     if (a === 'today') {
         day = dateOf(s.now);
         month = day.slice(0, 7);
@@ -1888,6 +1914,13 @@ async function act(e) {
         addPerson(s, $('sp-new').value);
     if (a === 'mode')
         s.mode = i;
+    if (a === 'unname' && !s.start && s.names[i] != null) {
+        s.names.splice(i, 1);
+        s.persons.splice(i, 1);
+        s.picks = s.picks.map(l => l.filter(j => j !== i).map(j => j > i ? j - 1 : j));
+        s.last = 0;
+        person = s.names.length ? 0 : -1;
+    }
     if (a === 'pick') {
         let list = s.picks[s.mode];
         if (list.includes(i))
@@ -1904,20 +1937,42 @@ async function act(e) {
     }
     if (a === 'recall')
         s.notes[0] = c.presets[i].t;
-    if (a === 'drop')
-        s.bag.splice(i, 1);
+    if (a === 'drop') {
+        const it = bagItem(s.bag[i]);
+        if (it.q > 1)
+            s.bag[i] = bagText({
+                ...it,
+                q: it.q - 1
+            });
+        else
+            s.bag.splice(i, 1);
+    }
     if (a === 'additem') {
-        const n = cut($('sp-item').value);
-        if (n)
-            s.bag.push(n + ' × ' + clamp($('sp-num').value, 1, 9999));
+        const it = bagItem(cut($('sp-item').value)), q = clamp($('sp-num').value, 1, 9999), j = s.bag.findIndex(x => bagItem(x).n === it.n);
+        if (it.n) {
+            if (j >= 0) {
+                const old = bagItem(s.bag[j]);
+                s.bag[j] = bagText({
+                    ...old,
+                    d: it.d || old.d,
+                    q: Math.min(9999, old.q + q)
+                });
+            } else
+                s.bag.push(bagText({
+                    ...it,
+                    q
+                }));
+        }
     }
     if (a === 'em') {
-        const n = cut($('sp-em').value, 12);
+        // '설렘 +5'처럼 끝에 숫자를 붙이면 기분 점수가 된다
+        const m = cut($('sp-em').value, 20).match(/^(.*?)\s*([+-]\d{1,2})?$/), n = cut(m?.[1] || '', 12);
         if (n)
             current().effects.push({
                 name: n,
                 reason: cut($('sp-reason').value),
-                until: s.now + 120
+                until: s.now + 120,
+                pts: clamp(m[2], -20, 20)
             });
     }
     if (a === 'delEm')
@@ -2064,15 +2119,16 @@ async function change(e) {
     if (k.startsWith('preset'))
         c.presets[Number(k.slice(6))].on = v;
     else if (k.startsWith('label'))
-        c.labels[Number(k.slice(5))] = cut(v, 4);
+        c.labels[Number(k.slice(5))] = cut(v, 6) || ['체력', '기분'][Number(k.slice(5))];
     else if (k.startsWith('extra'))
         c.extra[Number(k.slice(5))].color = v;
     else if (k.startsWith('color'))
         c.colors[Number(k.slice(5))] = v;
-    else if (k === 'c.rate') {
+    else if (k === 'c.rate')
         c.rate = Math.max(0, v);
-        t.closest('section').querySelector('small').textContent = '약 ' + (s.cash * c.rate).toLocaleString() + '원';
-    } else if (k.startsWith('c.'))
+    else if (k === 'c.unit')
+        c.unit = cut(v, 8) || '원';
+    else if (k.startsWith('c.'))
         c[k.slice(2)] = k === 'c.size' ? clamp(v, 12, 26) : v;
     else if (Object.hasOwn(defaults, k)) {
         c[k] = typeof defaults[k] === 'number' ? parseInt(v) || 0 : v;
@@ -2084,7 +2140,9 @@ async function change(e) {
             current().ex[k.slice(2)] = clamp(v, 0, 100);
         else if (k.startsWith('p.')) {
             const n = k.slice(2);
-            current()[n] = typeof v === 'number' ? clamp(v, fields.includes(n) ? -100 : 0, 100) : cut(v);
+            if (n === 'mood')
+                v = clamp(v, 0, 100) - moodOf(current(), s.now) + current().mood;
+            current()[n] = typeof v === 'number' ? clamp(v, fields.includes(n) ? -100 : n === 'mood' ? -100 : 0, n === 'mood' ? 200 : 100) : cut(v);
             if (fields.includes(n)) {
                 current().delta[n] = 0;
             }
@@ -2099,7 +2157,12 @@ async function change(e) {
             s[k] = [
                 'interval',
                 'days'
-            ].includes(k) ? clamp(v, 1, 365) : v;
+            ].includes(k) ? clamp(v, 1, 365) : k === 'cash' ? Math.round(Number(v) || 0) : v;
+        // 시작 화면에서 정한 돈은 다음 대화의 기본값이 된다
+        if (k === 'cash' && tab === '시작') {
+            c.startCash = s.cash;
+            config();
+        }
         persist();
     }
     if (check || opt || t.type === 'color') {
@@ -2110,7 +2173,13 @@ async function change(e) {
         config();
         if (k === 'c.size')
             document.body.style.setProperty('--sp-size', c.size + 'px');
-    }
+        if ([
+                'c.unit',
+                'c.rate'
+            ].includes(k) || k.startsWith('label'))
+            render();
+    } else if (k === 'cash')
+        render();
 }
 // ── 대화 꾸미기 : 바뀐 메시지만 다시 그린다 ──
 const drawn = new WeakMap();
@@ -2292,11 +2361,10 @@ function setup() {
             for (const x of changes.people) {
                 if (!x || typeof x !== 'object')
                     continue;
-                if ([
+                if (isUser(x.name, [
                         persona(),
-                        ctx().name1,
                         s.me.prefix
-                    ].filter(Boolean).some(n => String(n).toLowerCase() === String(x.name).toLowerCase()) || /루피|luffy/i.test(persona()) && /^(루피|luffy)$/i.test(x.name))
+                    ]))
                     x.name = '나';
             }
         const reply = parse(m.mes), last = ctx().chat.slice(0, Number(id)).findLast(x => x.is_user)?.mes || '';
@@ -2328,6 +2396,16 @@ function setup() {
                 ];
             }
         }
+        // 사용자가 글 맨 앞에 '(다음 날 아침)'처럼 적었는데 AI가 시간을 안 넘겼으면 여기서 넘긴다
+        const userAt = ctx().chat.slice(0, Number(id)).findLastIndex(x => x.is_user);
+        if (c.auto && !c.step && !Array.isArray(changes.jump) && userAt >= 0 && s.skipAt !== userAt) {
+            const to = markedSkip(last, s.now);
+            if (to) {
+                moveTime(s, to, Number(id));
+                s.skipAt = userAt;
+                changes.minutes = Math.min(Number(changes.minutes) || 0, 180);
+            }
+        }
         apply(s, c, changes, Number(id));
         if (c.auto && reply.bad)
             issue(s, '상태 정보가 깨져서 이번 답의 변화를 못 읽었어요', Number(id));
@@ -2336,11 +2414,7 @@ function setup() {
         let found = null;
         if (c.auto && c.secretAuto && Array.isArray(changes.secret)) {
             const v = [...changes.secret];
-            if ([
-                    persona(),
-                    ctx().name1,
-                    'user'
-                ].filter(Boolean).some(n => String(n).toLowerCase() === String(v[0]).toLowerCase()))
+            if (isUser(v[0], [persona()]))
                 v[0] = '나';
             found = addFoundSecret(s, v);
         }
@@ -2396,24 +2470,6 @@ else
     setup();
 
 function mxStart() {
-    const clean = () => {
-        if (!document.body.classList.contains('sp-live'))
-            return;
-        for (const el of document.querySelectorAll('#toast-container .toast-success')) {
-            if (el.querySelector('.toast-title')?.textContent.trim() === 'Chat Navigator' && /로드됨|loaded\s*\(/i.test(el.querySelector('.toast-message')?.textContent || ''))
-                el.style.setProperty('display', 'none', 'important');
-        }
-    };
-    const obs = new MutationObserver(list => {
-        if (list.some(r => r.target.id === 'toast-container' || [...r.addedNodes].some(n => n.id === 'toast-container')))
-            clean();
-    });
-    obs.observe(document.body, {
-        childList: true,
-        subtree: true
-    });
-    clean();
-    setTimeout(() => obs.disconnect(), 30000);
     const tidy = () => {
         for (const el of document.querySelectorAll('#chat>.welcomePanel .chatName:not([data-mx-name])')) {
             el.dataset.mxName = '1';
