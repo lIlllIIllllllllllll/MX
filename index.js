@@ -32,7 +32,7 @@ import {
     isUser,
     langEn,
     stripPetal
-} from './core.js?v=047';
+} from './core.js?v=048';
 import {
     DAY,
     clockOf as fmt,
@@ -45,7 +45,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=047';
+} from './time.js?v=048';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -312,7 +312,7 @@ function readTime(q) {
 
 async function ask() {
     const q = $('mx-ask').value.trim().slice(0, 700);
-    if (!q || busy || turn)
+    if (!q || busy || turn && !turn.done)
         return;
     const p = current(), id = activeChat, who = name(), values = Object.fromEntries(Object.keys(keys).filter(k => k !== 'now').map(k => [
             k,
@@ -1535,7 +1535,7 @@ function setDraft(text) {
 
 async function translateInput() {
     const a = $('send_textarea'), source = a?.value;
-    if (!source?.trim() || busy || turn)
+    if (!source?.trim() || busy || turn && !turn.done)
         return;
     if (c.warnTr && paid() && !confirm(c.engine + '로 입력문만 ' + c.inLang + ' 번역 1회 요청할까요?'))
         return;
@@ -1568,18 +1568,18 @@ const storedTr = m => {
 const autoTr = new Set();
 async function translateReply(id) {
     const m = ctx().chat?.[id];
-    if (!m || m.is_user || m.is_system || !c.translate || c.trWhen === '답과 함께' || !c.enabled || legacy())
+    if (!m || m.is_user || m.is_system || !c.translate || c.trWhen === '답과 함께' || !active() || !s.start)
         return;
     const r = parse(m.mes);
     if (r.data.ko || storedTr(m) || !r.body.trim())
         return;
-    const job = activeChat + '/' + id + '/' + hashText(r.body);
+    const chatAt = activeChat, job = chatAt + '/' + id + '/' + hashText(r.body);
     if (autoTr.has(job))
         return;
     autoTr.add(job);
     try {
         const out = r.parts && c.cai ? '<me>' + await convertText(r.parts[1], c.outLang) + '</me>\n' + await convertText(r.parts[2], c.outLang) : await convertText(r.body, c.outLang);
-        if (!out?.trim() || job.split('/')[0] !== idOf() || ctx().chat?.[id] !== m || parse(m.mes).body !== r.body)
+        if (!out?.trim() || chatAt !== idOf() || ctx().chat?.[id] !== m || parse(m.mes).body !== r.body)
             return;
         m.extra = {
             ...m.extra,
@@ -1605,7 +1605,7 @@ function addTranslateButton(box, raw) {
     btn.textContent = '번역';
     (box.querySelector('.sp-story') || box.querySelector('.mes_text')).after(btn);
     btn.onclick = async () => {
-        if (busy || turn)
+        if (busy || turn && !turn.done)
             return;
         const key = raw.mes + '|' + c.outLang + '|' + c.engine;
         const shown = box.querySelector('.mx-output');
@@ -2516,7 +2516,9 @@ function setup() {
         id = Number(id);
         if (!active() || !s.start || type === 'first_message' || !Number.isInteger(id))
             return;
-        const ours = turn && !turn.done && turn.id === idOf();
+        if (turn && turn.id !== idOf())
+            return;
+        const ours = turn && !turn.done;
         if (ours && turn.ooc)
             return;
         const m = ctx().chat?.[id];
@@ -2533,14 +2535,25 @@ function setup() {
             return;
         // 같은 답을 다시 뽑으면(스와이프 · 재생성) 그 답 전 상태로 돌린 뒤 새 답을 적용한다.
         // 전 상태는 대화에 함께 저장해서 새로고침한 뒤에도 두 번 적용되지 않는다. 그 사이 직접 고친 게 있으면 건드리지 않는다.
-        if (s.lastId === Number(id) && s.before && s.trail[0] === '답 ' + id)
+        // 이어 쓰기는 앞부분이 이미 적용됐으니 새로 붙은 상태 블록만 더한다
+        const same = s.lastId === id && s.before && s.trail[0] === '답 ' + id, blocks = [...String(m.mes).matchAll(/<!--\s*PETAL\s*([\s\S]*?)-->/ig)], cont = same && type === 'continue';
+        if (cont && blocks.length < 2) {
+            s.seen = [
+                ...s.seen.slice(-49),
+                token
+            ];
+            commit();
+            return;
+        }
+        if (same && !cont)
             s = structuredClone(s.before);
         remember('답 ' + id);
-        s.before = structuredClone({
-            ...s,
-            before: undefined
-        });
-        const reply = parse(m.mes), changes = reply.data;
+        if (!cont)
+            s.before = structuredClone({
+                ...s,
+                before: undefined
+            });
+        const reply = parse(m.mes), changes = cont ? parse('<!--PETAL ' + blocks.at(-1)[1] + '-->').data : reply.data;
         if (Array.isArray(changes.people))
             for (const x of changes.people) {
                 if (!x || typeof x !== 'object')
@@ -2611,7 +2624,7 @@ function setup() {
         else if (found)
             tell((found.kind === '둘만' ? '둘만 아는 일을 적어 뒀어요 · ' : '새 비밀을 찾아 넣었어요 · ') + found.owner);
         s.lastId = Number(id);
-        s.turns = (s.turns || 0) + 1;
+        s.turns = (s.turns || 0) + (cont ? 0 : 1);
         s.seen = [
             ...s.seen.slice(-49),
             token
@@ -2625,9 +2638,8 @@ function setup() {
         if (!active() || !s.start)
             return;
         const chat = ctx().chat || [], id = chat.findLastIndex(x => !x.is_user && !x.is_system);
-        if (id < 0 || id <= (s.lastId ?? -1) || !parse(chat[id].mes).found)
+        if (turn || id < 0 || id <= (s.lastId ?? -1) || !parse(chat[id].mes).found)
             return;
-        turn = null;
         take(id, 'normal');
     };
     on('MESSAGE_RECEIVED', (id, type) => {
@@ -2641,12 +2653,17 @@ function setup() {
             'GENERATION_STOPPED'
         ])
         on(event, () => {
-            const wasOoc = turn?.ooc;
+            // 스트리밍일 때 실리태번은 '생성 끝'을 '답 받음'보다 먼저 알린다. 그래서 바로 지우지 않고 잠깐 뒤에 정리한다.
+            const t = turn;
             clear();
-            turn = null;
             decorate(60);
-            if (!wasOoc)
-                setTimeout(catchUp, 300);
+            setTimeout(() => {
+                if (turn !== t)
+                    return;
+                turn = null;
+                if (!t?.ooc)
+                    catchUp();
+            }, 1500);
         });
     for (const event of [
             'CHARACTER_MESSAGE_RENDERED',
