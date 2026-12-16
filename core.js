@@ -9,7 +9,7 @@ import {
     skipTo,
     holiday,
     repeatsOn
-} from './time.js?v=0411';
+} from './time.js?v=0412';
 export {
     dateOf,
     toMin
@@ -241,6 +241,24 @@ export function bagItem(x) {
 }
 export const bagText = ({n, d, q}) => n + (d ? ' · ' + d : '') + ' × ' + q;
 const loose = x => String(x ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+// AI가 이름을 조금 다르게 적어도(대소문자, 성 붙이기/빼기) 이미 있는 인물로 본다. 둘 이상 겹치면 그대로 둔다.
+export function sameName(s, name) {
+    const n = cut(name), low = n.toLowerCase();
+    if (!n || s.names.includes(n))
+        return n;
+    const words = x => x.toLowerCase().split(/\s+/).filter(Boolean);
+    const hangul = x => /^[가-힣]+$/.test(x);
+    const hits = s.names.filter(x => {
+        const a = x.toLowerCase();
+        if (a === low)
+            return true;
+        if (words(x).length > 1 || words(n).length > 1)
+            return words(x).includes(low) || words(n).includes(a);
+        const [short, long] = a.length < low.length ? [a, low] : [low, a];
+        return hangul(short) && hangul(long) && short.length >= 2 && long.length - short.length === 1 && long.endsWith(short);
+    });
+    return hits.length === 1 ? hits[0] : n;
+}
 export function addPerson(s, name) {
     const n = cut(name);
     if (!n || s.names.includes(n) || s.names.length >= 24)
@@ -736,7 +754,7 @@ export function apply(s, c, d, at = null) {
     for (const x of arr(d.people).slice(0, 12)) {
         if (!x || !cut(String(x.name ?? '')))
             continue;
-        const n = isUser(x.name) ? '나' : cut(x.name);
+        const n = isUser(x.name) ? '나' : sameName(s, x.name);
         if (n !== '나')
             addPerson(s, n);
         const p = n === '나' ? s.me : s.persons[s.names.indexOf(n)];
