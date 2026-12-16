@@ -3652,3 +3652,65 @@ body.sp-live:not([data-sp-theme="기존"]) #sp-root {
 #sp-root:not([data-mx]), #sp-bar:not([data-mx]), #sp-handle:not([data-mx]), #sp-buttons:not([data-mx]), #sp-pref:not([data-mx]), #sp-tr:not([data-mx]), #sp-pop:not([data-mx]), #mx-range:not([data-mx]) {
     display: none !important;
 }
+
+/* 문자 : 메신저처럼 한 줄에 말풍선 하나. 이어진 말풍선은 붙여서 묶고, 마지막에 시간 · 읽음 */
+#chat .sp-story.sp-sms {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 4px 0 2px;
+    line-height: 1.5;
+}
+
+#chat .sp-story.sp-sms .sp-bub {
+    max-width: min(78%,520px);
+    margin: 0;
+    padding: 7px 12px;
+    border: 0;
+    border-radius: 18px;
+    background: var(--soft);
+    white-space: pre-wrap;
+    opacity: 1;
+}
+
+#chat .sp-story.sp-sms .sp-bub.me {
+    align-self: flex-end;
+    background: color-mix(in srgb,var(--berry) 38%,var(--paper));
+}
+
+#chat .sp-story.sp-sms .sp-bub:not(.me).more {
+    border-bottom-left-radius: 6px;
+}
+
+#chat .sp-story.sp-sms .sp-bub:not(.me).joined {
+    border-top-left-radius: 6px;
+}
+
+#chat .sp-story.sp-sms .sp-bub.me.more {
+    border-bottom-right-radius: 6px;
+}
+
+#chat .sp-story.sp-sms .sp-bub.me.joined {
+    border-top-right-radius: 6px;
+}
+
+#chat .sp-story.sp-sms .sp-who {
+    margin: 8px 0 2px 4px;
+    font-size: 12px;
+    opacity: .7;
+}
+
+#chat .sp-story.sp-sms .sp-meta {
+    margin: 2px 4px 6px;
+    font-size: 11px;
+    opacity: .55;
+}
+
+#chat .sp-story.sp-sms .sp-meta.me {
+    align-self: flex-end;
+}
+
+#chat .sp-story.sp-sms button {
+    align-self: flex-start;
+}

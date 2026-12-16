@@ -32,7 +32,7 @@ import {
     isUser,
     langEn,
     stripPetal
-} from './core.js?v=0413';
+} from './core.js?v=0414';
 import {
     DAY,
     clockOf as fmt,
@@ -45,7 +45,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0413';
+} from './time.js?v=0414';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -1684,7 +1684,7 @@ function moreHint() {
         c.target > 0 ? 'Aim for about ' + clamp(c.target, 50, 15000) + ' characters of story text.' : '',
         c.relations && c.difficulty === '천천히' ? 'Relationships warm up slowly; small gestures count for little.' : c.relations && c.difficulty === '빠르게' ? 'Relationships can move quickly when the moment earns it.' : '',
         c.quick && c.freq === '필요할 때' ? 'Give choices only at real turning points.' : '',
-        c.phone && s.line === 'sms' ? 'The user is texting with ' + to + '. Write it as a text-message exchange: short separate messages, no physical scene.' + (sms ? ' Texts in ' + sms + '.' : '') : '',
+        c.phone && s.line === 'sms' ? 'The user is texting with ' + to + '. Write it as a text-message exchange: one short text per line, no quotation marks or name tags, no physical scene.' + (sms ? ' Texts in ' + sms + '.' : '') : '',
         c.phone && s.line === 'call' ? 'The user is on a phone call with ' + to + '. Voices only, no physical scene.' : '',
         !s.quiet && s.rules[2] && c.phone ? 'Only registered characters call or text. They reach out first ' + ({
             없음: 'never',
@@ -2345,8 +2345,69 @@ function undraw(box) {
     box.querySelector('.mes_text')?.classList.remove('sp-original');
 }
 
+// 문자로 주고받은 답 : 실제 메신저처럼 한 줄에 한 말풍선, 이어진 말풍선은 묶고 마지막에 시간 · 읽음
+function smsLines(text, who) {
+    const name = String(who || '').trim().toLowerCase();
+    return String(text || '').split(/\n+/).map(x => {
+        let v = x.trim().replace(/^[-*•]\s*/, '');
+        const tag = v.match(/^([^:：]{1,24})\s*[:：]\s*(.+)$/);
+        if (tag && (tag[1].trim().toLowerCase() === name || isUser(tag[1], [ctx().name1])))
+            v = tag[2];
+        return v.replace(/^["“”'‘’「『]+|["“”'‘’」』]+$/g, '').trim();
+    }).filter(Boolean).slice(0, 40);
+}
+
+function drawSms(box, m, el, d, translated, useTr = !!translated && c.trFirst) {
+    const id = Number(box.getAttribute('mesid')), prevBox = box.previousElementSibling, prevMsg = ctx().chat?.[id - 1];
+    const r = useTr ? parse(translated) : parse(m.mes), cai = c.cai && r.parts;
+    const userBox = prevMsg?.is_user && prevBox?.matches('.mes[is_user="true"]');
+    const mine = cai ? r.parts[1] : userBox ? parse(prevMsg.mes).body : '';
+    const panel = element('');
+    panel.removeAttribute('id');
+    panel.className = 'sp-story sp-sms sp-ui';
+    const add = (tag, cls, text) => {
+        const n = document.createElement(tag);
+        n.className = cls;
+        n.textContent = text;
+        panel.append(n);
+    };
+    const group = (lines, me) => lines.forEach((x, i) => add('div', 'sp-bub' + (me ? ' me' : '') + (i ? ' joined' : '') + (i < lines.length - 1 ? ' more' : ''), x));
+    const meLines = smsLines(mine, ctx().name1), them = smsLines(cai ? r.parts[2] : r.body, m.name);
+    if (meLines.length) {
+        group(meLines, true);
+        add('small', 'sp-meta me', '읽음');
+    }
+    if (them.length) {
+        add('small', 'sp-who', m.name || '');
+        group(them, false);
+        if (Number.isFinite(m.extra?.mx_at))
+            add('small', 'sp-meta', fmt(m.extra.mx_at));
+    }
+    if (!panel.childElementCount)
+        return false;
+    if (translated) {
+        const a = document.createElement('button');
+        a.textContent = useTr ? '원문' : '번역';
+        a.onclick = () => {
+            panel.remove();
+            drawSms(box, m, el, d, translated, !useTr);
+        };
+        panel.append(a);
+    }
+    if (meLines.length && userBox) {
+        prevBox.classList.add('sp-hidden');
+        d.hidden = prevBox;
+    }
+    el.classList.add('sp-original');
+    el.after(panel);
+    d.panel = panel;
+    return true;
+}
+
 function drawMessage(box, m, seen) {
     const el = box.querySelector('.mes_text'), {data, parts, body} = parse(m.mes), translated = cut(data.ko || storedTr(m), 20000), split = c.cai && parts, d = drawn.get(box);
+    if (m.extra?.mx_line === 'sms' && drawSms(box, m, el, d, translated))
+        return;
     if (split || translated || c.hide && seen) {
         // 입력 접기만 할 때는 원래 답(실리태번이 꾸민 글)을 그대로 두고 버튼만 붙인다
         const own = !!(split || translated);
@@ -2446,7 +2507,7 @@ function decorateNow() {
             undraw(box);
             continue;
         }
-        const d = drawn.get(box), key = look + '|' + (c.hide && seen.has(id)) + '|' + (storedTr(m) ? 1 : 0);
+        const d = drawn.get(box), key = look + '|' + (c.hide && seen.has(id)) + '|' + (storedTr(m) ? 1 : 0) + '|' + (m.extra?.mx_line || '');
         if (d && d.mes === m.mes && d.key === key && (!d.panel || d.panel.isConnected) && (!d.hidden || d.hidden === box.previousElementSibling))
             continue;
         undraw(box);
@@ -2643,6 +2704,23 @@ function setup() {
             ...s.seen.slice(-49),
             token
         ];
+        // 문자 · 전화 중에 받은 답은 표시해 둔다 (문자는 메신저처럼 그린다)
+        if (!view && c.phone && s.line) {
+            const mark = {
+                mx_line: s.line,
+                mx_at: s.now
+            };
+            m.extra = {
+                ...m.extra,
+                ...mark
+            };
+            const info = m.swipe_info?.[m.swipe_id ?? 0];
+            if (info && typeof info === 'object')
+                info.extra = {
+                    ...info.extra,
+                    ...mark
+                };
+        }
         day = dateOf(s.now);
         month = day.slice(0, 7);
         commit();
