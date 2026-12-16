@@ -33,7 +33,7 @@ import {
     langEn,
     stripPetal,
     logCash
-} from './core.js?v=0416';
+} from './core.js?v=0417';
 import {
     DAY,
     clockOf as fmt,
@@ -46,7 +46,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0416';
+} from './time.js?v=0417';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -1588,7 +1588,7 @@ async function translateReply(id) {
         return;
     autoTr.add(job);
     try {
-        const out = r.parts && c.cai ? '<me>' + await convertText(r.parts[1], c.outLang) + '</me>\n' + await convertText(r.parts[2], c.outLang) : await convertText(r.body, c.outLang);
+        const out = r.parts && c.cai ? '<me>' + await convertText(r.parts[1], c.outLang) + '</me>\n' + (r.parts[2].trim() ? await convertText(r.parts[2], c.outLang) : '') : await convertText(r.body, c.outLang);
         if (!out?.trim() || chatAt !== idOf() || ctx().chat?.[id] !== m || parse(m.mes).body !== r.body)
             return;
         const tr = {
@@ -2005,8 +2005,14 @@ async function act(e) {
     if (a === 'undo') {
         if (!prev)
             return tell('이번에 되돌릴 변경이 없어요.');
+        // 이미 읽은 답 표시는 남겨서, 되돌린 답이 대화를 다시 열 때 또 적용되지 않게 한다
+        const {lastId, seen} = s;
         s = prev;
         prev = null;
+        Object.assign(s, {
+            lastId,
+            seen
+        });
         person = s.names.length ? 0 : -1;
         month = dateOf(s.now).slice(0, 7);
         day = dateOf(s.now);
@@ -2258,6 +2264,11 @@ async function change(e) {
                 return;
             remember('복원');
             s = tidyState(data.s);
+            // 다른 대화의 '읽은 답' 기록은 이 대화와 맞지 않으니 지금 대화 기준으로 다시 잡는다
+            const chat = ctx().chat || [];
+            s.lastId = chat.findLastIndex(x => !x.is_user && !x.is_system);
+            s.seen = [];
+            delete s.before;
             editing = 0;
             c = data.c;
             person = s.names.length ? 0 : -1;
@@ -2429,8 +2440,11 @@ function drawSms(box, m, el, d, translated, useTr = !!translated && c.trFirst) {
 
 function drawMessage(box, m, seen) {
     const el = box.querySelector('.mes_text'), {data, parts, body} = parse(m.mes), translated = cut(data.ko || storedTr(m), 20000), split = c.cai && parts, d = drawn.get(box);
-    if (m.extra?.mx_line === 'sms' && drawSms(box, m, el, d, translated))
+    if (m.extra?.mx_line === 'sms' && drawSms(box, m, el, d, translated)) {
+        if (c.manualTr && !translated)
+            addTranslateButton(box, m);
         return;
+    }
     // 통화 중에 받은 답은 위에 통화 표시를 단다
     if (m.extra?.mx_line === 'call') {
         const bar = document.createElement('small');
@@ -2608,7 +2622,25 @@ function setup() {
             ooc,
             done: false
         };
-        ctx().setExtensionPrompt(key, hint(), 1, 1, false, 0);
+        // 같은 자리의 답을 다시 뽑을 때(스와이프 · 재생성 · 지운 답 다시 쓰기)는 그 답 전 상태를 AI에 보낸다
+        const chat = ctx().chat || [], last = chat.length - 1;
+        const at = [
+            'swipe',
+            'regenerate'
+        ].includes(type) && last >= 0 && !chat[last].is_user ? last : chat.length;
+        const redo = type !== 'continue' && at === s.lastId && s.before && s.trail[0] === '답 ' + at;
+        let text;
+        if (redo) {
+            const real = s;
+            s = structuredClone(s.before);
+            try {
+                text = hint();
+            } finally {
+                s = real;
+            }
+        } else
+            text = hint();
+        ctx().setExtensionPrompt(key, text, 1, 1, false, 0);
     });
     // 답을 읽어 수치에 반영한다. 생성 흐름을 놓쳤어도(다른 확장의 조용한 생성 등) 답에 상태 블록이 있으면 읽는다.
     const take = (id, type) => {
@@ -2637,7 +2669,8 @@ function setup() {
         // 같은 답을 다시 뽑으면(스와이프 · 재생성) 그 답 전 상태로 돌린 뒤 새 답을 적용한다.
         // 전 상태는 대화에 함께 저장해서 새로고침한 뒤에도 두 번 적용되지 않는다. 그 사이 직접 고친 게 있으면 건드리지 않는다.
         // 이어 쓰기는 앞부분이 이미 적용됐으니 새로 붙은 상태 블록만 더한다
-        const same = s.lastId === id && s.before && s.trail[0] === '답 ' + id, blocks = [...String(m.mes).matchAll(/<!--\s*PETAL\s*([\s\S]*?)-->/ig)], cont = same && type === 'continue';
+        // 이어 쓰기는 직접 고친 게 있어도 앞부분을 다시 적용하지 않는다 (새로 붙은 블록만)
+        const same = s.lastId === id && s.before && s.trail[0] === '답 ' + id, blocks = [...String(m.mes).matchAll(/<!--\s*PETAL\s*([\s\S]*?)-->/ig)], cont = s.lastId === id && type === 'continue';
         if (view && !same)
             return;
         if (cont && blocks.length < 2) {
@@ -2650,7 +2683,7 @@ function setup() {
         }
         if (same && !cont)
             s = structuredClone(s.before);
-        remember('답 ' + id);
+        remember(cont && !same ? '이어 쓰기 ' + id : '답 ' + id);
         if (!cont)
             s.before = structuredClone({
                 ...s,

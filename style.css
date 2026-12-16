@@ -723,8 +723,9 @@ body.sp-layout #chat .mes[is_user="true"] .mes_text {
 
 @media (min-width:1080px) {
     body.sp-layout {
-        --sp-left: clamp(238px,23vw,390px);
-        --sheldWidth: min(748px,calc(100vw - 2 * var(--sp-side) - 55px));
+        --mx-left: clamp(238px,23vw,390px);
+        /* 가운데 채팅 실제 폭과 맞춘다 (실리태번 다른 창들이 이 값을 씀) */
+        --sheldWidth: calc(100vw - var(--mx-left) - var(--sp-side) - 44px);
     }
 
     body.sp-layout #top-bar {
@@ -752,7 +753,7 @@ body.sp-layout #chat .mes[is_user="true"] .mes_text {
         position: fixed;
         inset: 12px auto auto 0;
         display: grid;
-        width: var(--sp-left);
+        width: var(--mx-left);
         height: 100px;
         grid-template-columns: repeat(10,1fr);
         grid-auto-rows: 43px;
