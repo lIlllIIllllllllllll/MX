@@ -33,7 +33,7 @@ import {
     langEn,
     stripPetal,
     logCash
-} from './core.js?v=0421';
+} from './core.js?v=0422';
 import {
     DAY,
     clockOf as fmt,
@@ -46,7 +46,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0421';
+} from './time.js?v=0422';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -1597,7 +1597,7 @@ async function translateReply(id) {
         return;
     autoTr.add(job);
     try {
-        const out = r.parts && c.cai ? '<me>' + await convertText(r.parts[1], c.outLang) + '</me>\n' + (r.parts[2].trim() ? await convertText(r.parts[2], c.outLang) : '') : await convertText(r.body, c.outLang);
+        const out = r.parts ? '<me>' + await convertText(r.parts[1], c.outLang) + '</me>\n' + (r.parts[2].trim() ? await convertText(r.parts[2], c.outLang) : '') : await convertText(r.body, c.outLang);
         if (!out?.trim() || chatAt !== idOf() || ctx().chat?.[id] !== m || parse(m.mes).body !== r.body)
             return;
         const tr = {
@@ -2406,7 +2406,7 @@ function smsLines(text, who) {
 
 function drawSms(box, m, el, d, translated, useTr = !!translated && c.trFirst) {
     const id = Number(box.getAttribute('mesid')), prevBox = box.previousElementSibling, prevMsg = ctx().chat?.[id - 1];
-    const r = useTr ? parse(translated) : parse(m.mes), cai = c.cai && r.parts;
+    const r = useTr ? parse(translated) : parse(m.mes), cai = r.parts;
     const userBox = prevMsg?.is_user && prevBox?.matches('.mes[is_user="true"]');
     const mine = cai ? r.parts[1] : userBox ? parse(prevMsg.mes).body : '';
     const panel = element('');
@@ -2452,7 +2452,7 @@ function drawSms(box, m, el, d, translated, useTr = !!translated && c.trFirst) {
 }
 
 function drawMessage(box, m, seen) {
-    const el = box.querySelector('.mes_text'), {data, parts, body} = parse(m.mes), translated = cut(data.ko || storedTr(m), 20000), split = c.cai && parts, d = drawn.get(box);
+    const el = box.querySelector('.mes_text'), {data, parts, body} = parse(m.mes), translated = cut(data.ko || storedTr(m), 20000), split = parts, d = drawn.get(box);
     if (m.extra?.mx_line === 'sms' && drawSms(box, m, el, d, translated)) {
         if (c.manualTr && !translated)
             addTranslateButton(box, m);
@@ -2478,7 +2478,7 @@ function drawMessage(box, m, seen) {
                 parts,
                 body
             };
-            const list = c.cai && r.parts ? [
+            const list = r.parts ? [
                 [
                     ctx().name1,
                     r.parts[1]
