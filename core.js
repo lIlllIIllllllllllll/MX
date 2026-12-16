@@ -9,7 +9,7 @@ import {
     skipTo,
     holiday,
     repeatsOn
-} from './time.js?v=049';
+} from './time.js?v=0410';
 export {
     dateOf,
     toMin
@@ -661,6 +661,8 @@ export function addEvent(s, when, part, title, at = null) {
 // 지난 답에 남은 상태 블록은 AI에 다시 보낼 필요가 없다 (번역까지 들어 있어 길다)
 export const stripPetal = t => typeof t === 'string' ? t.replace(/<!--\s*PETAL\s*\{[\s\S]*?-->/gi, '') : t;
 const many = v => Array.isArray(v) && Array.isArray(v[0]) ? v : [v];
+// AI가 "+3"처럼 글자로 적어도 숫자로 읽는다
+const num = v => typeof v === 'number' ? v : typeof v === 'string' && /^\s*[+-]?\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN;
 export function apply(s, c, d, at = null) {
     const arr = v => Array.isArray(v) ? v : [];
     const riskKo = { safe: '안전', risky: '모험', costly: '대가', 안전: '안전', 모험: '모험', 대가: '대가' };
@@ -757,17 +759,17 @@ export function apply(s, c, d, at = null) {
                 ...c.stats ? ['hp'] : [],
                 ...c.relations ? fields : []
             ])
-            if (Number.isFinite(x[k]) && x[k]) {
+            if (Number.isFinite(num(x[k])) && num(x[k])) {
                 const old = p[k];
-                p[k] = clamp(old + Math.round(clamp(x[k], -20, 20) * rate(fields.includes(k) ? c.difficulty : c.speed)), fields.includes(k) ? -100 : 0, 100);
+                p[k] = clamp(old + Math.round(clamp(num(x[k]), -20, 20) * rate(fields.includes(k) ? c.difficulty : c.speed)), fields.includes(k) ? -100 : 0, 100);
                 p.delta[k] = p[k] - old;
                 p.why[k] = cut(x.why) || '이유 미제공';
             }
         if (c.stats && x.ex && typeof x.ex === 'object')
             for (const g of c.extra)
-                if (Number.isFinite(x.ex[g.n])) {
+                if (Number.isFinite(num(x.ex[g.n]))) {
                     p.ex ??= {};
-                    p.ex[g.n] = clamp((p.ex[g.n] ?? 50) + Math.round(clamp(x.ex[g.n], -20, 20) * rate(c.speed)), 0, 100);
+                    p.ex[g.n] = clamp((p.ex[g.n] ?? 50) + Math.round(clamp(num(x.ex[g.n]), -20, 20) * rate(c.speed)), 0, 100);
                 }
         if (c.moods)
             for (const v of many(x.effect).slice(0, 3)) {
