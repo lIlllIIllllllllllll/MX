@@ -9,7 +9,7 @@ import {
     skipTo,
     holiday,
     repeatsOn
-} from './time.js?v=044';
+} from './time.js?v=045';
 export {
     dateOf,
     toMin

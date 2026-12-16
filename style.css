@@ -676,7 +676,7 @@ body.sp-layout #chat .mes[is_user="true"] .mes_text {
 
 .sp-story {
     display: grid;
-    gap: 14px;
+    gap: 8px;
     font-size: var(--sp-size);
     line-height: 1.86;
 }
@@ -1209,10 +1209,15 @@ body.sp-live:not([data-sp-theme="기존"]):not([data-sp-theme="메신저"]):not(
     display: none!important;
 }
 
+/* 답 아래 간격 : 그림이 없는데 남는 빈 칸 여백은 없앤다 */
+body.sp-live #chat .mes_media_wrapper:empty {
+    margin-bottom: 0!important;
+}
+
 /* 메신저형 : 말풍선 모양 유지 */
 :is(body[data-sp-theme="메신저"],body.bubblechat) #chat .sp-story {
-    padding: 12px 18px;
-    gap: 20px;
+    padding: 8px 18px 0;
+    gap: 10px;
 }
 
 :is(body[data-sp-theme="메신저"],body.bubblechat) #chat .sp-story>div {
