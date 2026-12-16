@@ -31,7 +31,7 @@ import {
     bagText,
     isUser,
     langEn
-} from './core.js?v=040';
+} from './core.js?v=041';
 import {
     DAY,
     clockOf as fmt,
@@ -44,7 +44,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=040';
+} from './time.js?v=041';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -434,7 +434,7 @@ function toolrow() {
         input.after(translator);
     buttons.innerHTML = ib('plus', 'plus', '지시 · OOC');
     buttons.querySelector('button').classList.toggle('active', editor || ooc);
-    translator.innerHTML = ib('tr', 'tr', '입력 번역 · AI 1회');
+    translator.innerHTML = ib('tr', 'tr', '입력 번역' + (paid() ? ' · AI 1회' : ''));
     bar.hidden = !ooc && !c.quick;
 }
 
@@ -1388,34 +1388,83 @@ const languages = [
     'Deutsch'
 ];
 
+// 실리태번 '연결 관리'에 저장한 프로필들
+const profiles = () => ctx().extensionSettings.connectionManager?.profiles || [];
+const engines = [
+    '무료 번역',
+    '현재 AI',
+    '다른 API 모델',
+    '실리태번 번역'
+];
+const paid = () => [
+    '현재 AI',
+    '다른 API 모델'
+].includes(c.engine);
+
 function transSettings() {
-    return box('<h3>번역</h3>' + select('번역 방식', 'engine', c.engine, [
-        '현재 AI',
-        '실리태번 번역'
-    ]) + select('입력 →', 'inLang', c.inLang, languages) + select('답변 →', 'outLang', c.outLang, languages) + select('입력 처리', 'replaceMode', c.replaceMode, [
+    const names = profiles().map(x => x.name).filter(Boolean);
+    const sub = c.engine === '무료 번역' ? select('무료 번역기', 'freeTr', c.freeTr, [
+        '구글',
+        '빙'
+    ]) + '<small>AI를 쓰지 않아서 비용이 들지 않아요.</small>' : c.engine === '다른 API 모델' ? (names.length ? select('쓸 연결', 'trProfile', names.includes(c.trProfile) ? c.trProfile : names[0], names) + '<small>실리태번 ‘연결 관리’에 저장한 프로필의 API와 모델로 번역해요. 본편 연결은 그대로예요.</small>' : '<small>실리태번 위쪽 메뉴의 ‘연결 관리’에서 프로필을 하나 저장하면 여기서 고를 수 있어요.</small>') : c.engine === '현재 AI' ? '<small>지금 본편에 연결된 AI로 누른 글만 번역해요.</small>' : '<small>실리태번 번역 확장에 지정한 제공자를 써요.</small>';
+    return box('<h3>번역</h3>' + select('번역 방식', 'engine', engines.includes(c.engine) ? c.engine : '무료 번역', engines) + sub + select('입력 →', 'inLang', c.inLang, languages) + select('답변 →', 'outLang', c.outLang, languages) + select('입력 처리', 'replaceMode', c.replaceMode, [
         '미리보기',
         '바로 교체'
-    ]) + toggle('교체 전 비용 확인', 'warnTr', c.warnTr) + toggle('답변 번역 버튼', 'manualTr', c.manualTr) + toggle('본편 답에 번역 포함', 'translate', c.translate) + toggle('번역 먼저 보기', 'trFirst', c.trFirst) + input('이름·용어 지침', 'c.gloss', c.gloss) + '<small>현재 AI는 누른 글만 요청해요. 실리태번 번역은 번역 확장에 지정한 제공자를 사용해요. 본편 번역은 출력량이 늘어나요.</small>' + b('undoTr', '입력 원문 복원'));
+    ]) + toggle('교체 전 비용 확인', 'warnTr', c.warnTr) + toggle('답변 번역 버튼', 'manualTr', c.manualTr) + toggle('본편 답에 번역 포함', 'translate', c.translate) + toggle('번역 먼저 보기', 'trFirst', c.trFirst) + input('이름·용어 지침', 'c.gloss', c.gloss) + '<small>‘본편 답에 번역 포함’은 따로 부르지 않는 대신 답이 길어져요.</small>' + b('undoTr', '입력 원문 복원'));
 }
 
 async function convertText(text, lang) {
+    const code = [
+        'ko',
+        'en',
+        'ja',
+        'zh-CN',
+        'zh-TW',
+        'es',
+        'fr',
+        'de'
+    ][languages.indexOf(lang)] || 'ko';
+    if (c.engine === '무료 번역') {
+        // 실리태번 서버의 무료 번역 통로 (구글 · 빙)
+        const r = await fetch('/api/translate/' + (c.freeTr === '빙' ? 'bing' : 'google'), {
+            method: 'POST',
+            headers: ctx().getRequestHeaders(),
+            body: JSON.stringify({
+                text,
+                lang: code
+            })
+        });
+        if (!r.ok)
+            throw Error();
+        return (await r.text()).trim();
+    }
+    const system = 'Translate the supplied passage to ' + (langEn[lang] || lang) + '. Return only the translation. Keep paragraph breaks and <me> tags.' + (c.gloss ? ' Names and terms: ' + c.gloss : '');
+    if (c.engine === '다른 API 모델') {
+        const list = profiles(), pf = list.find(x => x.name === c.trProfile) || list[0], svc = ctx().ConnectionManagerRequestService;
+        if (!pf || !svc)
+            throw Error();
+        // 답 길이는 지금 프리셋의 응답 길이를 따른다
+        const max = Number(pf.api === 'openai' || !pf.api ? ctx().chatCompletionSettings?.openai_max_tokens : $('amount_gen')?.value) || Number(ctx().chatCompletionSettings?.openai_max_tokens) || Number($('amount_gen')?.value);
+        const out = await svc.sendRequest(pf.id, [
+            {
+                role: 'system',
+                content: system
+            },
+            {
+                role: 'user',
+                content: text
+            }
+        ], max);
+        return String(out?.content ?? out ?? '').trim();
+    }
     if (c.engine === '실리태번 번역') {
         if (typeof globalThis.translate !== 'function')
             throw Error('실리태번 번역 확장을 켜 주세요.');
-        return globalThis.translate(text, [
-            'ko',
-            'en',
-            'ja',
-            'zh-CN',
-            'zh-TW',
-            'es',
-            'fr',
-            'de'
-        ][languages.indexOf(lang)]);
+        return globalThis.translate(text, code);
     }
     return ctx().generateRaw({
         prompt: text,
-        systemPrompt: 'Translate the supplied passage to ' + (langEn[lang] || lang) + '. Return only the translation. Keep paragraph breaks and <me> tags.' + (c.gloss ? ' Names and terms: ' + c.gloss : ''),
+        systemPrompt: system,
         trimNames: false
     });
 }
@@ -1431,7 +1480,7 @@ async function translateInput() {
     const a = $('send_textarea'), source = a?.value;
     if (!source?.trim() || busy || turn)
         return;
-    if (c.warnTr && !confirm(c.engine + '로 입력문만 ' + c.inLang + ' 번역 1회 요청할까요?'))
+    if (c.warnTr && paid() && !confirm(c.engine + '로 입력문만 ' + c.inLang + ' 번역 1회 요청할까요?'))
         return;
     const id = activeChat;
     busy = true;
@@ -1470,7 +1519,7 @@ function addTranslateButton(box, raw) {
             btn.textContent = '번역';
             return;
         }
-        if (!translations.has(key) && c.warnTr && !confirm('이 답변만 ' + c.outLang + ' 번역 1회 요청할까요?'))
+        if (!translations.has(key) && c.warnTr && paid() && !confirm('이 답변만 ' + c.outLang + ' 번역 1회 요청할까요?'))
             return;
         busy = true;
         try {

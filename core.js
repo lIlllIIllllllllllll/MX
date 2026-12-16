@@ -9,7 +9,7 @@ import {
     skipTo,
     holiday,
     repeatsOn
-} from './time.js?v=040';
+} from './time.js?v=041';
 export {
     dateOf,
     toMin
@@ -27,7 +27,9 @@ export const defaults = {
     remind: true,
     maxSide: 1280,
     quality: 82,
-    engine: '현재 AI',
+    engine: '무료 번역',
+    freeTr: '구글',
+    trProfile: '',
     inLang: 'English',
     outLang: '한국어',
     replaceMode: '미리보기',
