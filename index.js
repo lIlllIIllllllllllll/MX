@@ -1,0 +1,2434 @@
+// 미트볼 X · 화면과 실리태번 연결
+// core.js : 상태, 비밀, AI에 보낼 지시문, 답에서 변화 읽기 / time.js : 날짜와 시간 계산
+// 화면은 render()가 그리고, 누른 동작은 data-act → act(), 입력값은 change()가 받는다.
+import {
+    ruleNames,
+    key,
+    defaults,
+    initial,
+    dateOf,
+    toMin,
+    addPerson,
+    cut,
+    clamp,
+    fields,
+    prompt,
+    parse,
+    apply,
+    tidyState,
+    nextSecretId,
+    findLeaks,
+    splitSigns,
+    addFoundSecret,
+    moveTime,
+    shiftTime,
+    undoTime,
+    cycleDay,
+    issue
+} from './core.js?v=030';
+import {
+    DAY,
+    clockOf as fmt,
+    parseWhen,
+    parseClock,
+    holiday,
+    repeatsOn,
+    REPEATS,
+    dday,
+    daysAway,
+    longDate
+} from './time.js?v=030';
+const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        '\'': '&#39;'
+    }[k]));
+const element = (id, tag = 'div') => {
+    const n = document.createElement(tag);
+    n.id = id;
+    n.className = 'sp-ui';
+    return n;
+};
+const box = html => '<section>' + html + '</section>';
+const b = (a, t, on = false, title = '') => '<button type="button" data-act="' + esc(a) + '" class="' + (on ? 'active' : '') + '" title="' + esc(title) + '">' + esc(t) + '</button>';
+const row = (...v) => '<div class="sp-row">' + v.join('') + '</div>';
+const select = (title, k, v, options) => '<label>' + esc(title) + '<select data-opt="' + k + '">' + options.map(x => '<option ' + (x === v ? 'selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>';
+const input = (title, k, v, type = 'text') => '<label>' + esc(title) + '<input data-val="' + k + '" type="' + type + '" value="' + esc(v) + '"></label>';
+const toggle = (title, k, on) => '<label>' + esc(title) + '<input type=checkbox data-check="' + k + '" ' + (on ? 'checked' : '') + '></label>';
+const tell = notifyMX;
+let c, s, tab = '인물', person = 0, fold = false, ooc = false, pass = false, dice = 0, more = false, editor = false, month, day, turn = null, prev = null, note = '', activeChat = '', busy = false, started = false;
+const root = element('sp-root', 'aside'), bar = element('sp-bar'), handle = element('sp-handle'), buttons = element('sp-buttons'), gear = element('sp-pref'), translator = element('sp-tr'), pop = element('sp-pop');
+pop.hidden = true;
+const tabs = [
+    '장면',
+    '달력',
+    '전개',
+    '비밀',
+    '설정'
+];
+const idOf = () => String(ctx().getCurrentChatId?.() || ctx().chatId || '');
+const legacy = () => !!(globalThis.mflTalkCard || globalThis.mb4KeepRecordsHome);
+const active = () => c.enabled && !legacy() && !!activeChat && idOf() === activeChat;
+
+function persist() {
+    if (!active())
+        return;
+    ctx().chatMetadata[key] = s;
+    ctx().saveMetadataDebounced?.();
+}
+
+function config() {
+    ctx().extensionSettings[key] = c;
+    ctx().saveSettingsDebounced();
+}
+
+function load() {
+    clearQueue();
+    translations.clear();
+    undoInput = null;
+    helper = {};
+    welcome = false;
+    c = {
+        ...structuredClone(defaults),
+        ...ctx().extensionSettings[key]
+    };
+    activeChat = idOf();
+    fold = !!c.folded;
+    s = {
+        ...initial(),
+        ...structuredClone(ctx().chatMetadata?.[key] || {})
+    };
+    tidyState(s);
+    editing = 0;
+    if (!c.rev) {
+        c.holidays = true;
+        c.rev = 1;
+    }
+    if (!s.names.length && ctx().characterId != null)
+        addPerson(s, ctx().name2);
+    person = s.names.length ? 0 : -1;
+    tab = s.start ? '인물' : '시작';
+    more = false;
+    editor = false;
+    ooc = false;
+    dice = 0;
+    pass = false;
+    prev = null;
+    turn = null;
+    note = '';
+    month = dateOf(s.now).slice(0, 7);
+    day = dateOf(s.now);
+    clear();
+    render();
+    decorate();
+}
+const current = () => person < 0 ? s.me : s.persons[person] || s.me;
+const name = () => person < 0 ? '나' : s.names[person] || '나';
+
+function remember(reason) {
+    prev = structuredClone(s);
+    s.trail = [
+        reason,
+        ...s.trail
+    ].slice(0, 8);
+}
+
+function clear() {
+    ctx().setExtensionPrompt(key, '', 1, 1, false, 0);
+}
+const hint = () => moreHint();
+
+function commit() {
+    persist();
+    render();
+}
+const fileURL = n => new URL('./' + n, import.meta.url).href;
+const paths = {
+    plus: 'M5 12H19M12 5V19',
+    tr: 'M2 5H14M8 2V5M12 5Q11 13 3 16M5 8Q6 11 11 14M12 21L17 9L22 21M14 17H20',
+    wallet: 'M19 8V4L5 6Q3 6 3 9V18Q3 20 5 20H20V9H5M21 12H16A2 2 0 0 0 16 16H21Z',
+    wear: 'M8 4Q12 10 16 4L22 7L20 12L17 11V20H7V11L4 12L2 7Z',
+    bag: 'M9 5Q12 0 15 5M5 19V10A7 6 0 0 1 19 10V19Q19 21 17 21H7Q5 21 5 19M8 17V13H16V17M10 9H14',
+    heart: 'M12 20C-6 8 7 0 12 8C17 0 30 8 12 20Z',
+    trust: 'M12 2L20 6V12Q20 18 12 22Q4 18 4 12V6ZM8 12L11 15L16 9',
+    leaf: 'M12 21V14Q12 5 21 5Q21 14 12 14Q11 7 3 8Q4 15 12 15',
+    panel: 'M5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18V6Q3 4 5 4ZM14 4V20M10 10L8 12L10 14',
+    dice: 'M4 7L12 2L20 7V17L12 22L4 17ZM4 7L12 12L20 7M12 12V22M8 13V14M16 15V16M12 6.5V7',
+    close: 'M6 6L18 18M6 18L18 6',
+    back: 'M15 5L8 12L15 19',
+    unlock: 'M7 11H17Q19 11 19 13V18Q19 20 17 20H7Q5 20 5 18V13Q5 11 7 11ZM8 11V8A4 4 0 0 1 15.5 6M12 14.5V16.5',
+    pen: 'M5 19L6 15L15.5 5.5A2 2 0 0 1 18.5 8.5L9 18ZM13.5 7.5L16.5 10.5',
+    eye: 'M2.5 12Q7 5.5 12 5.5T21.5 12Q17 18.5 12 18.5T2.5 12M12 9A3 3 0 1 0 12 15A3 3 0 1 0 12 9',
+    bell: 'M6 17V11A6 6 0 0 1 18 11V17L20 18H4ZM10 21H14',
+    lock: 'M7 11H17Q19 11 19 13V18Q19 20 17 20H7Q5 20 5 18V13Q5 11 7 11ZM8 11V8A4 4 0 0 1 16 8V11M12 14.5V16.5',
+    flag: 'M6 21V4M6 5H18L15.5 9L18 13H6',
+    key: 'M14 10A4 4 0 1 0 10 14A4 4 0 0 0 14 10M13 13L20 20M17 17L19 15',
+    chat: 'M5 5H19Q21 5 21 7V15Q21 17 19 17H11L6 21V17H5Q3 17 3 15V7Q3 5 5 5Z',
+    note: 'M5 4H19V14L14 20H5ZM19 14H14V20M8.5 8.5H15.5M8.5 12H12',
+    star: 'M12 3Q13 11 21 12Q13 13 12 21Q11 13 3 12Q11 11 12 3'
+};
+const icon = k => '<svg class="mx-i mx-' + k + '" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + paths[k] + '"/></svg>';
+const ib = (a, k, title, txt = '') => '<button type="button" data-act="' + a + '" aria-label="' + esc(title) + '" title="' + esc(title) + '">' + icon(k) + esc(txt) + '</button>';
+
+function sky() {
+    const t = new Date(s.now * 60000), h = t.getUTCHours(), night = h < 6 || h >= 19, w = s.weather || '', snow = /눈|snow/i.test(w), rain = /비|소나기|장마|rain|storm/i.test(w) && !snow, cloud = rain || snow || /흐|구름|안개|cloud|fog/i.test(w), tone = night ? 'night' : h >= 16 ? 'sunset' : 'day';
+    const art = '<svg class="mx-weather" viewBox="0 0 100 52" aria-hidden="true">' + (night ? '<path fill="#fff5cd" d="M68 6a13 13 0 1 0 14 17Q66 23 68 6"/><path stroke="#fff" d="M32 11h6m-3-3v6m52 0h4m-2-2v4"/>' : '<circle cx="66" cy="19" r="13" fill="#ffda83"/><circle cx="66" cy="19" r="17" fill="#ffdc82" opacity=".24"/>') + '<path fill="white" opacity="' + (cloud ? '.94' : '.58') + '" d="M14 34q-7-10 8-11q8-18 23-6q10-4 15 6q14 0 10 11Z"/>' + (rain ? '<path stroke="#6585af" stroke-width="2" stroke-linecap="round" d="M22 38l-3 6m15-5l-3 6m16-7l-3 6m15-5l-3 6"/>' : snow ? '<g fill="white"><circle cx="21" cy="40" r="2"/><circle cx="37" cy="45" r="2"/><circle cx="55" cy="40" r="2"/></g>' : '') + '</svg>';
+    return '<div class="sp-sky ' + tone + (rain ? ' rainy' : snow ? ' snowy' : '') + '">' + art + b('달력', t.getUTCMonth() + 1 + '월 ' + t.getUTCDate() + '일 ' + '일월화수목금토'[t.getUTCDay()]) + '<strong>' + fmt(s.now) + '</strong><span>' + esc([
+        w,
+        s.place
+    ].filter(Boolean).join(' · ')) + '</span>' + ib('fold', 'close', '접기') + '</div>';
+}
+// ── 알림과 도우미 고양이 ──
+let alertTimer;
+
+function notifyMX(t) {
+    let el = $('mx-toast');
+    if (!el) {
+        el = element('mx-toast');
+        el.setAttribute('role', 'status');
+        document.body.append(el);
+    }
+    el.textContent = t;
+    el.hidden = false;
+    clearTimeout(alertTimer);
+    alertTimer = setTimeout(() => el.hidden = true, 2400);
+}
+let welcome = false, helper = {}, editing = 0, keepForm = true;
+const face = f => '<img class="mx-cat" src="' + fileURL('mascot_' + f + '.webp') + '" alt="미트볼 고양이">';
+const keys = {
+    now: '시간',
+    cash: '잔액',
+    place: '장소',
+    weather: '날씨',
+    stage: '관계',
+    like: '상대 호감',
+    trust: '상대 신뢰',
+    mine: '내 호감',
+    faith: '내 신뢰',
+    wear: '차림새',
+    hp: '체력',
+    mood: '기분'
+};
+
+function catPanel() {
+    const {msg, waiting, items = [], notes = []} = helper;
+    return '<div class="mx-help"><div>' + face(waiting ? 'think' : helper.face || 'idle') + '<p>' + esc(waiting ? '생각하고 있어…' : msg || '뭘 도와줄까? 바꾸고 싶은 걸 말해 줘. 적용 전에 보여줄게.') + '</p></div>' + items.map(([k, v], i) => '<label>' + keys[k] + ' → ' + esc(k === 'now' ? longDate(dateOf(v)) + ' ' + fmt(v) : v) + '<input type="checkbox" data-edit="' + i + '" checked></label>').join('') + (items.length ? row(b('applyHelp', '선택 적용'), b('cancelHelp', '취소')) : '') + (notes.length ? '<ul>' + notes.map(x => '<li>' + esc(x.text) + (x.at != null ? b('jump:' + x.at, '#' + x.at) : '') + '</li>').join('') + '</ul>' : '') + '<textarea id="mx-ask" rows="2" placeholder="예) 지금 토요일 아침이야 / 틀린 거 있었어?"></textarea>' + row(b('help', '질문 · 변경 요청'), b('undo', '되돌리기')) + '<small>시간·수치·장소 고치기와 오류 확인은 무료 · AI 연결은 확인 후 1회</small></div>';
+}
+// '지금 토요일 아침이야', '날짜 12월 20일로' 같은 말만 시간으로 읽는다
+
+function readTime(q) {
+    if (!/날짜|시간|시각|지금|오늘은/.test(q) || /잔액|체력|기분|장소|날씨|관계|차림새/.test(q))
+        return null;
+    const text = q.replace(/오늘은|지금은|지금|날짜|시간(?!\s*(?:뒤|후))|시각/g, ' '), clock = parseClock(text), today = toMin(dateOf(s.now));
+    let hit = parseWhen(text, s.now)?.date;
+    const wd = text.match(/([일월화수목금토])요일/);
+    if (wd && !/다음|뒤|후/.test(text))
+        hit = dateOf(today + [
+            0,
+            -1,
+            1,
+            -2,
+            2,
+            -3,
+            3
+        ].find(n => '일월화수목금토'[new Date((today + n * DAY) * 60000).getUTCDay()] === wd[1]) * DAY);
+    if (!hit && clock == null)
+        return null;
+    return (hit ? toMin(hit) : today) + (clock ?? s.now - today);
+}
+
+async function ask() {
+    const q = $('mx-ask').value.trim().slice(0, 700);
+    if (!q || busy || turn)
+        return;
+    const p = current(), id = activeChat, who = name(), values = Object.fromEntries(Object.keys(keys).filter(k => k !== 'now').map(k => [
+            k,
+            Object.hasOwn(s, k) ? s[k] : p[k]
+        ]));
+    if (/오류|틀린|잘못|문제/.test(q) && /뭐|무엇|있|알려|말해|목록|[?？]/.test(q)) {
+        const n = s.issues.length;
+        helper = {
+            msg: n ? '기억해 둔 게 ' + n + '개 있어.' : '아직 기억해 둔 오류가 없어.',
+            face: n ? 'think' : 'happy',
+            notes: [...s.issues].reverse()
+        };
+        render();
+        return;
+    }
+    const time = readTime(q);
+    if (time != null) {
+        helper = {
+            items: [[
+                    'now',
+                    time
+                ]],
+            who,
+            msg: '이야기 시간을 이렇게 맞출까? 마지막으로 시간이 넘어간 뒤에 ‘사흘 뒤’처럼 적힌 일정도 같이 옮길게.',
+            face: 'think'
+        };
+        render();
+        return;
+    }
+    let data = {}, m = q.match(/^(잔액|지갑|체력|기분|장소|날씨|관계|차림새)(?:을|를|은|는)?[ :]*(.+?)(?:으로|로)?(?: 바꿔.*| 변경.*)?$/);
+    if (m) {
+        const k = Object.keys(keys).find(k => keys[k] === m[1]) || 'cash', v = m[2].replace(/,/g, '').replace(/원$/, '');
+        if (typeof values[k] === 'string' && !/[?？]/.test(v) && v.length < 40 && !v.includes(' '))
+            data[k] = v;
+        else if (/^-?\d+만?$/.test(v))
+            data[k] = parseInt(v) * (v.endsWith('만') ? 10000 : 1);
+    }
+    let msg = '이렇게 바꿀까?';
+    if (!Object.keys(data).length) {
+        if (!confirm('현재 AI 연결로 1회 요청해요. 현재 대화 문맥과 상태가 포함될 수 있어요. 계속할까요?'))
+            return;
+        const h = helper = { waiting: true };
+        busy = true;
+        render();
+        try {
+            const out = await ctx().generateQuietPrompt({
+                quietPrompt: '미트볼 고양이 도우미. 한국어로 짧게 답하고 명시한 변경만 최종값으로 제안. JSON만 {"say":"답","edits":{}}. 현재 인물 ' + who + ' 상태 ' + JSON.stringify(values) + ' 요청 ' + q,
+                skipWIAN: true,
+                responseLength: 360
+            });
+            const r = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1));
+            data = r.edits || {};
+            msg = cut(r.say, 450) || msg;
+        } catch {
+            msg = '응답을 읽지 못했어. 변경한 건 없어.';
+            data = {};
+        } finally {
+            busy = false;
+            h.waiting = false;
+        }
+        if (id !== idOf() || helper !== h || who !== name())
+            return;
+    }
+    const items = Object.entries(data).filter(([k, v]) => k !== 'now' && Object.hasOwn(keys, k) && typeof v === typeof values[k] && (typeof v === 'string' || Number.isFinite(v)) && !(person < 0 && [
+        ...fields,
+        'stage'
+    ].includes(k))).map(([k, v]) => [
+        k,
+        typeof v === 'string' ? cut(v) : k === 'cash' ? Math.round(v) : clamp(v, fields.includes(k) ? -100 : 0, 100)
+    ]);
+    helper = {
+        items,
+        msg,
+        who,
+        face: items.length ? 'think' : 'idle'
+    };
+    render();
+}
+
+function applyHelp() {
+    if (helper.who !== name())
+        return;
+    const list = helper.items.filter((_, i) => root.querySelector('[data-edit="' + i + '"]')?.checked);
+    if (!list.length)
+        return;
+    remember('도우미');
+    for (const [k, v] of list) {
+        if (k === 'now') {
+            shiftTime(s, v - s.now, s.times.findLast(x => x.at != null)?.at ?? null);
+            issue(s, '시간을 ' + longDate(dateOf(v)) + ' ' + fmt(v) + '로 바로잡았어요');
+            month = dateOf(v).slice(0, 7);
+            day = dateOf(v);
+            continue;
+        }
+        const p = Object.hasOwn(s, k) ? s : current();
+        if (fields.includes(k)) {
+            p.delta[k] = v - p[k];
+            p.why[k] = '도우미로 직접 변경';
+        }
+        p[k] = v;
+    }
+    helper = {
+        msg: list.length + '개 바꿨어.',
+        face: 'happy'
+    };
+    commit();
+}
+
+// ── 실리태번 왼쪽 메뉴 ──
+function initPanels() {
+    const sh = $('sheld'), holder = $('top-settings-holder');
+    if (!sh || !holder)
+        return;
+    const bounds = () => {
+        const r = sh.getBoundingClientRect();
+        for (const k of [
+                'left',
+                'width',
+                'top',
+                'height'
+            ])
+            holder.style.setProperty('--mx-box-' + k, r[k] + 'px');
+    };
+    new ResizeObserver(bounds).observe(sh);
+    window.addEventListener('resize', bounds);
+    bounds();
+    for (const d of holder.querySelectorAll(':scope > .drawer > .drawer-content')) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mx-full';
+        btn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"/></svg>';
+        const restore = () => {
+            d.classList.remove('mx-large');
+            btn.title = '전체화면 · 채팅 영역';
+            btn.setAttribute('aria-label', btn.title);
+            btn.setAttribute('aria-pressed', 'false');
+        };
+        restore();
+        btn.onclick = e => {
+            e.preventDefault();
+            e.stopPropagation();
+            bounds();
+            if (d.classList.contains('mx-large'))
+                restore();
+            else {
+                d.classList.add('mx-large');
+                btn.title = '왼쪽으로 복원';
+                btn.setAttribute('aria-label', btn.title);
+                btn.setAttribute('aria-pressed', 'true');
+            }
+        };
+        d.prepend(btn);
+        new MutationObserver(() => {
+            if (d.classList.contains('closedDrawer') && d.classList.contains('mx-large'))
+                restore();
+        }).observe(d, {
+            attributes: true,
+            attributeFilter: ['class']
+        });
+    }
+}
+
+function toolrow() {
+    const input = $('send_textarea');
+    if (buttons.nextElementSibling !== input)
+        input.before(buttons);
+    if (translator.previousElementSibling !== input)
+        input.after(translator);
+    buttons.innerHTML = ib('plus', 'plus', '지시 · OOC');
+    buttons.querySelector('button').classList.toggle('active', editor || ooc);
+    translator.innerHTML = ib('tr', 'tr', '입력 번역 · AI 1회');
+    bar.hidden = !ooc && !c.quick;
+}
+
+// ── 첫 화면 (상태창) ──
+function moods(p) {
+    let list = p.effects.filter(e => e.until > s.now);
+    if (person < 0 && s.cycle && s.now >= toMin(s.cycle) && Math.floor((s.now - toMin(s.cycle)) / 1440) % s.interval < s.days)
+        list = [
+            ...list,
+            {
+                name: '피로',
+                reason: '주기 설정',
+                until: toMin(dateOf(s.now)) + 1440
+            }
+        ];
+    const sum = new Map();
+    for (const x of list)
+        sum.set(x.name, (sum.get(x.name) || 0) + 1);
+    list.sort((a, b) => sum.get(b.name) - sum.get(a.name));
+    let n = list[0]?.name || '평온', count = sum.get(n) || 0;
+    const tone = /화|격노|분노|짜증/.test(n) ? '#e97767' : /피곤|슬픔|피로|불안/.test(n) ? '#989ad4' : /기쁨|행복|긴장/.test(n) ? '#f1bb61' : /설렘|사랑|수줍/.test(n) ? '#f685ae' : '#87bca6';
+    const icons = list.map((x, i) => b('mood:' + i, /피로|피곤/.test(x.name) ? '🥱' : /화|격노/.test(x.name) ? '💢' : /설렘|사랑/.test(x.name) ? '💗' : /긴장/.test(x.name) ? '😳' : '🌱', false, x.name + ' · ' + x.reason + ' · ' + Math.ceil(x.until - s.now) + '분 남음'));
+    return {
+        tone,
+        count,
+        html: '<div class="sp-mood"><strong>' + esc((count >= 2 ? '아주 ' : '') + n) + '</strong><div>' + icons.slice(0, 2).join('') + '</div>' + (more ? '<div>' + icons.slice(2).join('') + '</div>' : '') + (list.length > 2 ? b('more', more ? '‹' : '+' + (list.length - 2)) : '') + '</div>'
+    };
+}
+let serial = 0;
+const sprites = new Map();
+
+function asset() {
+    const img = $('sp-art'), v = ++serial;
+    if (!img)
+        return;
+    const group = [
+        person,
+        ...c.multi && person >= 0 ? s.names.map((_, i) => i).filter(i => i !== person && (s.mode === 0 || s.picks[s.mode].includes(i) === (s.mode === 1))).slice(0, 2) : []
+    ];
+    group.forEach((id, i) => {
+        const el = i ? img.cloneNode(false) : img;
+        if (i) {
+            el.removeAttribute('id');
+            el.removeAttribute('src');
+            el.hidden = true;
+            el.dataset.act = 'person:' + id;
+            img.after(el);
+        }
+        el.style.width = 100 / group.length + '%';
+        el.style.left = i * 100 / group.length + '%';
+        el.style.right = 'auto';
+        el.title = id < 0 ? '나' : s.names[id];
+        showArt(el, v, id);
+    });
+}
+
+async function showArt(img, v, person) {
+    const p = person < 0 ? s.me : s.persons[person], who = person < 0 ? persona() : s.names[person], ch = ctx().characters?.find(x => x?.name === who);
+    if (!c.art || !who)
+        return;
+    try {
+        const norm = x => String(x || '').normalize('NFKC').trim().toLowerCase();
+        const alias = {
+            로우: 'law',
+            루피: 'luffy',
+            happy: 'smile',
+            joy: 'smile',
+            happiness: 'smile',
+            sad: 'cry',
+            sadness: 'cry',
+            anger: 'angry',
+            fear: 'scared',
+            surprise: 'surprised',
+            embarrassment: 'embarrassed',
+            amusement: 'laugh',
+            평온: 'neutral',
+            기쁨: 'smile',
+            분노: 'angry',
+            슬픔: 'cry',
+            설렘: 'embarrassed',
+            놀람: 'surprised'
+        };
+        const word = x => alias[norm(x)] || norm(x), id = word(p.prefix || (/루피|luffy/i.test(who) ? 'Luffy' : who));
+        const av = ch?.avatar?.replace(/\.[^.]+$/, '');
+        const override = ctx().extensionSettings.expressionOverrides?.find(x => x.name === av)?.path;
+        const folders = [
+            p.folder,
+            override,
+            who,
+            av,
+            s.names[0],
+            ctx().name2,
+            ...person < 0 && id === 'luffy' ? ['Law'] : []
+        ].filter(Boolean);
+        for (const folder of new Set(folders)) {
+            if (!sprites.has(folder))
+                sprites.set(folder, fetch('/api/sprites/get?name=' + encodeURIComponent(folder), { headers: ctx().getRequestHeaders?.() || {} }).then(r => r.ok ? r.json() : []).catch(() => []));
+            const list = await sprites.get(folder);
+            if (serial !== v || !img.isConnected)
+                return;
+            if (!Array.isArray(list) || !list.length) {
+                sprites.delete(folder);
+                continue;
+            }
+            const own = [
+                p.folder,
+                override,
+                who,
+                av
+            ].includes(folder);
+            const pool = list.map(x => {
+                let t = norm(x.label).replace(/[ _-]*\d+$/, '');
+                const named = t.startsWith(id + '_') || t.startsWith(id + ' ');
+                return {
+                    x,
+                    named,
+                    tag: named ? t.slice(id.length + 1) : t
+                };
+            }).filter(a => a.named || own && !a.tag.includes('_'));
+            const match = word(p.feel).replace(id + '_', '').replace(/\d+$/, '');
+            const found = pool.find(a => a.named && a.tag === match) || pool.find(a => a.tag === match) || pool.find(a => a.tag === 'neutral') || pool.find(a => a.named);
+            if (!found)
+                continue;
+            const hit = found.x;
+            if (hit?.path && new URL(hit.path, location.href).origin === location.origin) {
+                img.classList.add('sprite');
+                img.onerror = () => {
+                    img.onerror = null;
+                    img.classList.remove('sprite');
+                    img.hidden = true;
+                };
+                img.src = hit.path;
+                img.hidden = false;
+                img.title = who + ' · ' + hit.label;
+                return;
+            }
+        }
+    } catch {
+    }
+}
+
+function info(text) {
+    const e = $('sp-info');
+    if (e) {
+        e.textContent = e.textContent === text ? '' : text;
+        e.hidden = !e.textContent;
+    } else
+        tell(text);
+}
+
+function home() {
+    const p = current(), other = s.persons[person < 0 ? Math.max(0, s.last || 0) : person] || s.persons[0], m = moods(p), offset = person < 0 ? 2 : 0;
+    const stage = other?.stage || '관계 미정', emoji = /연인|부부|사랑/.test(stage) ? '💞' : /친구|친한/.test(stage) ? '🤝' : /라이벌|적대/.test(stage) ? '⚡' : '🌱';
+    const ann = other?.since ? Math.floor((s.now - toMin(other.since)) / 1440) + 1 : 0;
+    const lt = c.relations && other ? '<div class=sp-rel>' + ib('stage', emoji === '🌱' ? 'leaf' : emoji === '💞' ? 'heart' : 'star', stage, ann > 0 ? ann + '일' : '') + [
+        0,
+        1
+    ].map(j => {
+        const k = fields[offset + j], d = other.delta[k] || 0;
+        return ib('rel:' + j, j ? 'trust' : 'heart', (j ? '신뢰' : '호감') + ' ' + other[k], (d > 0 ? '+' : '') + d);
+    }).join('') + '</div>' : '';
+    const rt = c.stats ? '<div class=sp-gauges>' + [
+        [
+            '체력',
+            p.hp,
+            c.labels[0],
+            c.colors[0]
+        ],
+        [
+            '기분',
+            p.mood,
+            c.labels[1],
+            c.colors[1]
+        ],
+        ...c.extra.map(x => [
+            x.n,
+            p.ex?.[x.n] ?? 50,
+            x.n,
+            x.color
+        ])
+    ].map(([full, v, label, color]) => '<button data-act="edit" title="' + esc(full) + ' ' + v + '">' + esc(cut(label, 3)) + '<i><u style="height:' + clamp(v, 0, 100) + '%;background:' + esc(color) + '"></u></i></button>').join('') + '</div>' : '';
+    const events = [...s.events].sort((a, b) => a.date.localeCompare(b.date)).filter(x => x.date >= dateOf(s.now)).slice(0, 3);
+    let band = [
+        ...c.plan ? routineOn(dateOf(s.now)).map(x => x.part + ' ' + x.title) : [],
+        ...c.plan ? [
+            ...events.map(x => '📅 ' + dday(x.date, s.now) + ' ' + x.title + (x.approx ? ' (추정)' : '')),
+            ...s.promises.slice(0, 3).map(x => '🤙 ' + x)
+        ] : [],
+        c.music && s.song ? '♫ ' + s.song : ''
+    ].filter(Boolean).join('　 ·　 ');
+    const tape = band ? '<button class=sp-tape data-act="달력"><span>' + esc((band + '　　 ✧　　 ').repeat(2)) + '</span></button>' : '';
+    let body = '<div class=sp-stage style="--glow:' + m.tone + ';--light:' + (c.moods ? Math.min(0.86, 0.16 + m.count * 0.19) : 0) + '"><div class=sp-portraits><div class=sp-fallback>✿</div>' + (c.art ? '<img id=sp-art hidden alt="" data-act="thought">' : '') + '</div>' + '<div class=sp-switch>' + b('left', '‹') + b('edit', name()) + b('right', '›') + '</div>' + (c.moods ? m.html : '') + lt + rt + (c.thought && person >= 0 && p.thought ? '<div class=sp-think>' + esc(p.thought) + '</div>' : '') + '<button id=sp-info data-act="dismiss" hidden></button></div>';
+    return tape + body + '<div class=sp-pockets>' + (c.money ? ib('wallet', 'wallet', '지갑', s.cash.toLocaleString() + c.unit) + ib('bag', 'bag', '가방', '가방') : '') + ib('wear', 'wear', '차림새', '차림새') + (c.assistant ? '<button type=button data-act=cat title="미트볼 도우미">' + face('idle') + '</button>' : '') + '</div><div id=sp-inline>' + inline() + '</div>';
+}
+
+function inline() {
+    const p = current();
+    if (note === 'wallet')
+        return box(input('잔액', 'cash', s.cash, 'number') + input('단위', 'c.unit', c.unit) + input('1단위 ≈ 원', 'c.rate', c.rate, 'number') + '<small>약 ' + (s.cash * c.rate).toLocaleString() + '원</small>');
+    if (note === 'bag')
+        return box(s.bag.map((x, i) => row(esc(x), b('drop:' + i, '×'))).join('') + row('<input id=sp-item placeholder="물건 이름 · 설명">', '<input type=number id=sp-num min=1 value=1>', b('additem', '추가')));
+    if (note === 'wear')
+        return box(input(name() + ' 차림새', 'p.wear', p.wear) + input('몸 상태', 'p.body', p.body));
+    if (note === 'cat')
+        return catPanel();
+    return '';
+}
+// ── 달력 ──
+const eventsOn = v => [
+    ...s.events.filter(x => x.date === v),
+    ...routineOn(v)
+];
+
+function monthGrid() {
+    const m = toMin(month + '-01'), first = new Date(m * 60000), end = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+    let out = '';
+    for (let i = 0; i < end; i++) {
+        const v = dateOf(m + DAY * i), e = eventsOn(v), cy = cycleDay(s, v), off = fixedHoliday(v);
+        const cls = [
+            v === day && 'active',
+            v === dateOf(s.now) && 'today',
+            cy && 'period',
+            cy === 1 && 'begin',
+            cy && cy === Number(s.days) && 'end',
+            (off || (first.getUTCDay() + i) % 7 === 0) && 'red'
+        ].filter(Boolean).join(' ');
+        out += '<button type=button data-act="date:' + v + '" class="' + cls + '" title="' + esc([
+            off,
+            ...e.map(x => x.part + ' ' + x.title)
+        ].filter(Boolean).join(' · ')) + '">' + (i + 1) + (e.some(x => /생일|기념/.test(x.title)) ? '♥' : '') + '<i class="' + (e.some(x => x.part !== '오후') ? 'am' : '') + '"></i><i class="' + (e.some(x => x.part !== '오전') ? 'pm' : '') + '"></i></button>';
+    }
+    return '<div class=sp-cal>' + [...'일월화수목금토'].map(n => '<small>' + n + '</small>').join('') + '<span></span>'.repeat(first.getUTCDay()) + out + '</div><small class=mx-key><i class=am></i>오전<i class=pm></i>오후<b>♥</b>기념일</small>';
+}
+const eventRow = (x, when) => '<div class=mx-ev><em>' + esc(when) + '</em><span>' + esc(x.title) + (x.approx ? '<small>날짜 추정</small>' : '') + '</span>' + (x.at != null ? ib('jump:' + x.at, 'chat', '대화에서 보기') : '') + (x.repeat ? ib('delRoutine:' + s.routines.indexOf(x), 'close', '반복 지우기') : ib('remove:' + s.events.indexOf(x), 'close', '지우기')) + '</div>';
+
+function dayPanel() {
+    const now = dateOf(s.now), off = fixedHoliday(day), cy = cycleDay(s, day), list = eventsOn(day);
+    return '<div class=mx-day><header><b>' + longDate(day) + '</b><span>' + [
+        daysAway(day, s.now),
+        off,
+        cy && '주기 ' + cy + '일째'
+    ].filter(Boolean).map(esc).join(' · ') + '</span>' + (day === now ? '' : b('today', '오늘로')) + '</header>' + '<p>' + (day === now ? '오늘 안에서 시간 옮기기' : '이 날로 이야기 넘기기') + '</p>' + row(b('move:8', '아침'), b('move:13', '낮'), b('move:18', '저녁'), b('move:22', '밤')) + list.map(x => eventRow(x, x.repeat || x.part)).join('') + '<div class=mx-add><input id=sp-task maxlength=60 aria-label="일정 이름" placeholder="이 날 일정이나 약속">' + b('event', '추가') + '<select id=sp-part aria-label="시간대"><option>미정</option><option>오전</option><option>오후</option><option>날짜 없음</option></select><select id=mx-repeat aria-label="반복">' + REPEATS.map(x => '<option>' + x + '</option>').join('') + '</select></div></div>';
+}
+
+function calendar() {
+    const now = dateOf(s.now), next = [...s.events].filter(x => x.date >= now).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8), shown = Number(month.slice(0, 4)) === Number(now.slice(0, 4)) ? '' : Number(month.slice(0, 4)) + '년 ';
+    return box(row(b('prev', '‹', false, '지난달'), shown + Number(month.slice(-2)) + '월', b('next', '›', false, '다음 달')) + monthGrid() + dayPanel()) + (next.length || s.promises.length ? box('<h3>다가오는 일</h3>' + next.map(x => eventRow(x, dday(x.date, s.now))).join('') + s.promises.map((x, i) => '<div class=mx-ev><em>약속</em><span>' + esc(x) + '</span>' + b('done:' + i, '지켰어요') + '</div>').join('')) : '') + box('<h3>시간 맞추기</h3>' + row(b('advance:30', '+30분'), b('advance:180', '+3시간'), b('advance:1440', '+하루')) + input('직접 이동', 'now', now + 'T' + fmt(s.now), 'datetime-local') + select('턴당 시간', 'step', c.step ? c.step + '분' : '자유', [
+        '자유',
+        '10분',
+        '30분',
+        '60분'
+    ]) + (s.times.length ? '<div class=mx-times><b>시간이 넘어간 기록</b>' + s.times.map((x, i) => '<div class=mx-ev><em>' + (x.at == null ? '직접' : '#' + x.at) + '</em><span>' + longDate(dateOf(x.from)) + ' ' + fmt(x.from) + ' → ' + longDate(dateOf(x.to)) + ' ' + fmt(x.to) + '</span>' + b('undoTime:' + i, '되돌리기') + '</div>').reverse().join('') + '<small>되돌리면 그 뒤에 ‘사흘 뒤’처럼 적힌 일정도 같이 옮겨요.</small></div>' : '')) + box('<h3>표시와 주기</h3>' + toggle('명절 · 공휴일', 'holidays', c.holidays) + toggle('일정 알림', 'remind', c.remind) + input('생리 주기 시작', 'cycle', s.cycle, 'date') + input('간격 (일)', 'interval', s.interval, 'number') + input('기간 (일)', 'days', s.days, 'number'));
+}
+const stops = () => (s.route || '').split(/→|->|,/).map(x => x.trim()).filter(Boolean);
+
+const routeBox = () => {
+    const list = stops();
+    return box('<h3>노선도</h3>' + (list.length ? '<ol class=mx-route>' + list.map((x, i) => '<li class="' + (x === s.place ? 'here' : '') + '">' + b('stop:' + i, x) + '</li>').join('') + '</ol>' : '') + input('장소 잇기', 'route', s.route || '') + '<small>항구 → 시장 → 배 처럼 적으면 노선이 되고, 누르면 그곳으로 옮겨요.</small>');
+};
+// ── 하위 화면 ──
+const sizes = [
+    '작게',
+    '보통',
+    '크게',
+    '아주 크게'
+];
+const styleOpts = {
+    imp: [
+        '사칭',
+        '없음',
+        '살짝',
+        '전부',
+        '대화'
+    ],
+    cast: [
+        '범위',
+        '한 명',
+        '세계'
+    ],
+    style: [
+        '문체',
+        '담백',
+        '속마음'
+    ],
+    pace: [
+        '속도',
+        '느긋',
+        '보통',
+        '빠름'
+    ],
+    length: [
+        '분량',
+        '맞춤',
+        '짧게',
+        '보통',
+        '길게'
+    ],
+    genre: [
+        '장르',
+        '로맨스',
+        '일상',
+        '코미디',
+        '판타지',
+        '미스터리',
+        '호러'
+    ],
+    voice: [
+        '묘사',
+        '풍부',
+        '담백'
+    ],
+    amount: [
+        '대사',
+        '적게',
+        '많이'
+    ],
+    lang: [
+        '언어',
+        '한국어',
+        'English',
+        '日本語'
+    ]
+};
+
+function pageTop() {
+    const title = {
+        edit: name(),
+        '세부': '연락 · 세부',
+        '번역': '번역 설정',
+        '에셋': '에셋 관리',
+        '전달': 'AI 전달 내용',
+        '시작': '시작 설정'
+    }[tab] || tab;
+    return '<header class=mx-top>' + ib('인물', 'back', '상태창으로') + '<h2>' + esc(title) + '</h2>' + (tab === 'edit' ? '' : '<small>' + esc(name()) + '</small>') + '</header>';
+}
+// ── 비밀 ──
+const kindIcon = {
+    비밀: 'lock',
+    둘만: 'heart',
+    위시: 'star',
+    목표: 'flag'
+};
+const pick = (id, title, list, on) => '<fieldset class="mx-pick ' + id + '"><legend>' + title + '</legend><div>' + list.map(([v, ic]) => '<label><input type=radio name=' + id + ' value="' + esc(v) + '" ' + (v === on ? 'checked' : '') + '><span>' + (ic ? icon(ic) : '') + esc(v) + '</span></label>').join('') + '</div></fieldset>';
+
+function secretCard(x) {
+    const k = kindIcon[x.kind] ? x.kind : '비밀', when = x.when && x.when !== '직접 공개' ? x.when : '내가 직접 밝힐 때까지', leak = x.open ? null : x.leaks.at(-1);
+    const line = (ic, t) => '<li>' + icon(ic) + '<span>' + esc(t) + '</span></li>';
+    return '<article class="mx-sec ' + kindIcon[k] + (x.open ? ' open' : '') + '"><header><i>' + icon(x.open ? 'unlock' : kindIcon[k]) + '</i><b>' + esc(k === '둘만' ? '나 · ' + x.owner : x.owner) + '</b><em>' + esc(x.open ? '밝혀짐' : k) + (x.auto ? ' · 이야기에서 찾음' : '') + '</em>' + ib('editSecret:' + x.id, 'pen', '고치기') + ib('delSecret:' + x.id, 'close', '지우기') + '</header>' + (k === '비밀' && !x.open ? '<button type=button class=mx-sec-v data-act="peek" aria-pressed=false title="눌러서 보기 · 가리기"><span>' + esc(x.text) + '</span><u>눌러서 보기</u></button>' : '<p>' + esc(x.text) + '</p>') + (leak ? '<div class=mx-leak role=status><p><b>' + (leak.told ? '이야기에서 밝혀진 것 같아요' : '비밀이 샌 것 같아요') + '</b>' + esc(leak.told ? 'AI가 이번 답에서 드러났다고 알려 줬어요.' : (leak.word === '비밀 내용 그대로' ? '비밀 내용이 답에 거의 그대로 나왔어요' : '답에 나온 낱말 · ' + leak.word) + '. 다음 답은 한발 물러서게 할게요.') + '</p>' + row(b('jump:' + leak.at, '그 답 보기'), b('calmSecret:' + x.id, '계속 숨기기'), b('openSecret:' + x.id, '밝혀짐으로')) + '</div>' : '') + '<ul>' + (x.open || k === '둘만' ? '' : line('key', when)) + (x.knows.length ? line('eye', x.knows.join(', ') + '도 알아요') : '') + (x.shows ? line('leaf', '티 내도 되는 것 · ' + x.shows) : '') + (x.signs.length && !x.open ? line('bell', '감시하는 낱말 ' + x.signs.length + '개') : '') + '</ul>' + (x.open ? row(b('lockSecret:' + x.id, '다시 숨기기')) : '') + '</article>';
+}
+
+function secretPage() {
+    const e = s.secrets.find(x => x.id === editing), d = e || {
+            kind: '비밀',
+            owner: name(),
+            text: '',
+            when: '',
+            knows: [],
+            signs: [],
+            shows: '',
+            cover: ''
+        }, more = !!(e && (e.knows.length || e.signs.length || e.shows || e.cover || e.auto));
+    const owners = [...new Set([
+            '나',
+            ...s.names,
+            ...e ? [e.owner] : [],
+            '전역'
+        ])];
+    const field = (id, title, v, ph, max) => '<div class=mx-field><label for=' + id + '>' + title + '</label><input id=' + id + ' maxlength=' + max + ' value="' + esc(v) + '" placeholder="' + ph + '"></div>';
+    return (s.secrets.length ? '<div class=mx-secs>' + s.secrets.map(secretCard).join('') + '</div>' : '<div class=mx-empty>' + icon('lock') + '<b>아직 적어 둔 비밀이 없어요</b><span>들키면 안 되는 일, 둘만 아는 일을 적어 두세요.</span></div>') + '<section class=mx-new><h3>' + (e ? '고치기' : '새로 적기') + '</h3>' + pick('sp-kind', '종류', Object.entries(kindIcon), d.kind) + pick('sp-owner', '누구의', owners.map(n => [n]), d.owner) + '<div class=mx-field><label for=sp-secret>내용</label><textarea id=sp-secret rows=3 maxlength=600 placeholder="예) 동맹 전부터 좋아했지만 숨기고 있다">' + esc(d.text) + '</textarea></div>' + field('sp-when', '언제 밝혀져도 되나요', d.when === '직접 공개' ? '' : d.when, '비워 두면 내가 직접 밝힐 때까지', 60) + '<details class=mx-deep' + (more ? ' open' : '') + '><summary>더 단단히 숨기기<small>안 적어도 돼요</small></summary><fieldset class="mx-pick sp-knows"><legend>이미 아는 사람</legend><div>' + owners.filter(n => n !== '전역').map(n => '<label><input type=checkbox name=sp-knows value="' + esc(n) + '" ' + (d.knows.includes(n) ? 'checked' : '') + '><span>' + esc(n) + '</span></label>').join('') + '</div></fieldset>' + field('sp-signs', '나오면 알려 줄 낱말 · 쉼표로 나눠요', d.signs.join(', '), '예) 흉터, 고백, 첫눈에', 160) + field('sp-shows', '티 내도 되는 것', d.shows, '예) 눈이 마주치면 모자를 눌러쓴다', 100) + field('sp-cover', '남들 눈에 보이는 모습', d.cover, '예) 루피를 귀찮아하는 사람', 100) + '</details>' + (e ? row(b('cancelSecret', '취소'), b('secret', '고친 내용 저장', true)) : b('secret', '저장', true)) + '</section>' + box(toggle('이야기에서 새 비밀 찾아 넣기', 'secretAuto', c.secretAuto) + '<small>' + (c.auto ? '본편 답에 함께 받아요. AI를 따로 부르지 않아요.' : '설정에서 ‘본편에서 상태 변화 받기’를 켜야 작동해요.') + '</small>') + '<p class=mx-foot>내용은 숨기는 방법과 함께 본편 AI에 보내요. 가끔은 AI가 흘릴 수 있어서, 낱말을 적어 두면 바로 알려 드려요.</p>';
+}
+
+function formState() {
+    const f = root.querySelector('.mx-new');
+    return f ? {
+        n: editing,
+        v: [...f.querySelectorAll('input,textarea')].map(x => [
+            x.value,
+            x.checked
+        ]),
+        o: f.querySelector('details').open
+    } : null;
+}
+
+function formBack(m) {
+    const f = root.querySelector('.mx-new');
+    if (!f || !m || m.n !== editing)
+        return;
+    const list = [...f.querySelectorAll('input,textarea')];
+    if (list.length !== m.v.length)
+        return;
+    list.forEach((x, i) => {
+        if (/radio|checkbox/.test(x.type))
+            x.checked = m.v[i][1];
+        else
+            x.value = m.v[i][0];
+    });
+    f.querySelector('details').open = m.o;
+}
+
+function secretAction(a, id) {
+    if (a === 'cancelSecret') {
+        editing = 0;
+        keepForm = false;
+        render();
+        return;
+    }
+    const x = s.secrets.find(x => x.id === id);
+    if (!x)
+        return;
+    if (a === 'editSecret') {
+        editing = id;
+        keepForm = false;
+        render();
+        root.querySelector('.mx-new').scrollIntoView({ block: 'start' });
+        $('sp-secret').focus({ preventScroll: true });
+        return;
+    }
+    if (a === 'delSecret' && !confirm(x.owner + '의 ' + x.kind + '을(를) 지울까요?'))
+        return;
+    remember('비밀');
+    if (a === 'delSecret') {
+        s.secrets = s.secrets.filter(y => y !== x);
+        if (editing === id) {
+            editing = 0;
+            keepForm = false;
+        }
+    }
+    if (a === 'calmSecret') {
+        x.leaks = [];
+        x.back = true;
+    }
+    if (a === 'openSecret') {
+        x.open = true;
+        x.leaks = [];
+        x.back = false;
+    }
+    if (a === 'lockSecret')
+        x.open = false;
+    commit();
+}
+
+function saveSecret() {
+    const text = cut($('sp-secret').value, 600);
+    if (!text) {
+        tell('내용을 먼저 적어 주세요.');
+        $('sp-secret').focus();
+        return;
+    }
+    const val = n => root.querySelector('[name=' + n + ']:checked')?.value, kind = val('sp-kind') || '비밀', picked = val('sp-owner') || '나', owner = kind === '둘만' && [
+            '나',
+            '전역'
+        ].includes(picked) ? s.names[0] || '상대' : picked, deep = kind === '비밀';
+    const next = {
+        text,
+        owner,
+        kind,
+        when: cut($('sp-when').value) || '직접 공개',
+        knows: deep ? [...root.querySelectorAll('[name=sp-knows]:checked')].map(x => x.value).filter(n => n !== owner) : [],
+        signs: deep ? splitSigns($('sp-signs').value) : [],
+        shows: deep ? cut($('sp-shows').value, 100) : '',
+        cover: deep ? cut($('sp-cover').value, 100) : ''
+    };
+    remember('비밀');
+    const old = s.secrets.find(x => x.id === editing);
+    if (old)
+        Object.assign(old, next, {
+            leaks: [],
+            back: old.back || old.leaks.length > 0
+        });
+    else
+        s.secrets.push({
+            id: nextSecretId(s),
+            ...next,
+            leaks: [],
+            open: false
+        });
+    editing = 0;
+    keepForm = false;
+    commit();
+    tell(old ? '고쳤어요.' : '저장했어요.');
+}
+
+function page() {
+    const p = current();
+    switch (tab) {
+    case '에셋':
+        return assetsPage();
+    case '번역':
+        return transSettings();
+    case '세부':
+        return extraPage();
+    case '시작':
+        return box('<h3>처음 만나는 장면 ˙ᵕ˙</h3><p>계절을 고르거나 날짜를 직접 정해요.</p>' + row(...[
+            '봄',
+            '여름',
+            '가을',
+            '겨울'
+        ].map((v, i) => b('season:' + i, v))) + input('날짜', 'now', dateOf(s.now) + 'T' + fmt(s.now), 'datetime-local') + input('장소', 'place', s.place) + input('날씨', 'weather', s.weather) + input('잔액', 'cash', s.cash, 'number') + input('화폐', 'c.unit', c.unit) + '<p>' + s.names.map(esc).join(' · ') + '</p>' + row('<input id=sp-new placeholder="주요 인물 이름">', b('new', '추가')) + b('start', '이 대화에서 시작', true) + '<p>상태는 대화별로 저장돼요. 별도 AI 호출 없이 본편에 변경값을 함께 요청해요.</p>');
+    case '달력':
+        return calendar();
+    case 'edit':
+        return b('에셋', '에셋 관리 · 사진 추가') + box('<h3>' + esc(name()) + '</h3>' + input('체력', 'p.hp', p.hp, 'number') + input('기분', 'p.mood', p.mood, 'number') + c.extra.map(x => input(x.n, 'x.' + x.n, p.ex?.[x.n] ?? 50, 'number')).join('') + input('차림새', 'p.wear', p.wear) + input('몸 상태', 'p.body', p.body) + input('에셋 폴더', 'p.folder', p.folder || '') + input('파일명 앞 이름', 'p.prefix', p.prefix || '') + input('표정 태그', 'p.feel', p.feel) + input('장소', 'place', s.place) + input('날씨', 'weather', s.weather) + (person < 0 ? '' : input('관계', 'p.stage', p.stage) + input('기념 시작일', 'p.since', p.since, 'date') + fields.map((k, j) => input((j < 2 ? '상대 → 나 ' : '나 → 상대 ') + (j % 2 ? '신뢰' : '호감'), 'p.' + k, p[k], 'number')).join('')) + row('<input id=sp-em placeholder="감정"><input id=sp-reason placeholder="이유">', b('em', '＋')) + p.effects.map((e, i) => row(esc(e.name + ' · ' + e.reason), b('delEm:' + i, '×'))).join('') + b('인물', '완료', true));
+    case '장면':
+        return box('<b>등장인물</b>' + toggle('☾ 방해 금지', 'quiet', s.quiet) + (s.quiet ? '<p>새 인물·사건·연락·퇴장·강제 마무리를 모두 막아요.</p>' : row(...[
+            '자유',
+            '지정만',
+            '등장 금지'
+        ].map((x, i) => b('mode:' + i, x, i === s.mode))) + (s.mode ? row(...s.names.map((n, i) => b('pick:' + i, n, s.picks[s.mode].includes(i)))) : '') + '<p>모브는 점원·행인 같은 배경으로만 등장해요. 허용해도 강제하지 않아요.</p>' + ruleNames.map((n, i) => toggle(n, 'rule' + i, s.rules[i])).join('')) + row('<input id=sp-new placeholder="인물 이름">', b('new', '추가'))) + routeBox() + box(toggle('입력을 시도로 판정', 'attempt', c.attempt) + toggle('입력 원문 접기', 'hide', c.hide) + row(b('note', '지시 적기', editor), b('clearScene', '이 장면 지시 종료')));
+    case '전개':
+        return b('세부', '연락 · 세부') + box('<small>같은 지시가 프롬프트에 있으면 충돌할 수 있어요. CAI형에서는 사칭 대신 턴 경계를 적용해요.</small>' + Object.entries(styleOpts).map(([k, [n, ...a]]) => select(n, k, c[k], [
+            '기존',
+            ...a
+        ])).join(''));
+    case '비밀':
+        return secretPage();
+    case '전달':
+        return box('<small>현재 입력할 지시 · ' + hint().length + '자</small><pre>' + esc(hint()) + '</pre>');
+    case '설정':
+        return row(b('에셋', '에셋 관리'), b('번역', '번역 설정'), b('세부', '연락 · 세부')) + '<h3>화면과 대화</h3>' + box(select('화면', 'theme', c.theme, [
+            '기존',
+            '딸기우유',
+            '세이지',
+            '사탕',
+            '연애',
+            '메신저'
+        ]) + toggle('문체 · 살구빛 편지', 'literary', c.literary) + '<small>같은 이름의 채팅 프리셋을 사용하면 꺼 두세요.</small>' + toggle('CAI형', 'cai', c.cai) + toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + input('본문 크기', 'c.size', c.size, 'number') + select('메뉴 크기', 'menu', c.menu, sizes) + select('얼굴 크기', 'face', c.face, sizes) + select('글꼴', 'font', c.font, [
+            '기본',
+            '실리태번',
+            '명조'
+        ]) + b('전달', 'AI 전달 내용') + b('시작', '시작 설정') + b('pause', '전체 일시 정지')) + '<h3>사용할 기능</h3>' + box(Object.entries({
+            auto: '본편에서 상태 변화 받기',
+            art: '에셋',
+            multi: '등록 인물 함께 표시 · 최대 3명',
+            relations: '관계',
+            moods: '무드렛',
+            stats: '수치',
+            thought: '속마음',
+            plan: '일정 · 약속',
+            money: '지갑 · 가방',
+            music: '추천 음악',
+            quick: '선택지 · 주사위',
+            assistant: '비서',
+            translate: '한국어 번역 추가'
+        }).map(([k, n]) => toggle(n, k, c[k])).join('') + select('선택지', 'choices', String(c.choices), [
+            '0',
+            '3',
+            '4',
+            '5'
+        ]) + select('주사위 기준', 'level', String(c.level), [
+            '6',
+            '11',
+            '15'
+        ]) + c.labels.map((x, i) => row(input('표시', 'label' + i, x), input('색', 'color' + i, c.colors[i], 'color'))).join('') + c.extra.map((x, i) => row('<b>' + esc(x.n) + '</b>', input('색', 'extra' + i, x.color, 'color'), ib('delGauge:' + i, 'close', '수치 지우기'))).join('') + (c.extra.length < 3 ? row('<input id=sp-gauge maxlength=6 placeholder="새 수치 이름 · 예) 질투">', b('addGauge', '추가')) : '') + '<small>H · M 말고 3개까지 더 만들 수 있어요. 인물마다 따로 기록돼요.</small>') + box(b('export', '상태·설정 백업') + '<label class=sp-import>백업 불러오기<input type=file id=sp-file accept=".json"></label>');
+    default:
+        return '';
+    }
+}
+
+// ── 그리기 ──
+function controls() {
+    const form = $('send_form'), inputEl = $('send_textarea');
+    if (!form || !inputEl)
+        return;
+    if (bar.nextElementSibling !== form)
+        form.before(bar);
+    const choices = !ooc && c.quick ? '<div class=sp-choices>' + ib('roll', 'dice', '주사위 · 다음 행동에 적용', dice ? dice + ' / ' + c.level : '') + (c.choices ? s.options : []).slice(0, c.choices).map(([risk, t], i) => '<button data-act="choice:' + i + '"><em>' + ({
+        안전: '🛡 안전',
+        모험: '🎲 모험',
+        대가: '💸 대가'
+    }[risk] || '안전') + '</em>' + esc(t) + '</button>').join('') + '</div>' : '';
+    bar.innerHTML = ooc ? '<div class=mx-ooc><b>OOC</b><span>이야기는 멈춰 있어요</span>' + toggle('상태 전달', 'pass', pass) + b('ooc', '끝내기') + '</div>' : choices;
+    if (editor)
+        pop.innerHTML = '<header>' + icon('note') + '<b>지시</b>' + b('ooc', ooc ? 'OOC 끝내기' : 'OOC로 말하기', ooc) + ib('note', 'close', '닫기') + '</header>' + [
+            [
+                '이 장면 동안',
+                '예) 둘이 우산 하나로 걷는 장면을 천천히'
+            ],
+            [
+                '계속',
+                '예) 로우는 존댓말을 쓰지 않는다'
+            ]
+        ].map(([n, h], i) => '<div class=mx-field><label for=sp-note' + i + '>' + n + '</label><textarea id=sp-note' + i + ' rows=2 placeholder="' + h + '" data-note="' + i + '">' + esc(s.notes[i]) + '</textarea></div>').join('') + (c.presets.length ? '<div class=mx-sets>' + c.presets.map((p, i) => row(toggle(p.n, 'preset' + i, p.on), b('recall:' + i, '불러오기'), ib('delPreset:' + i, 'close', '삭제'))).join('') + '</div>' : '') + '<footer><small>적는 즉시 저장되고 다음 답부터 반영돼요.</small>' + b('saveNote', '묶음으로 저장') + '</footer>';
+    toolrow();
+    notePopup();
+}
+
+function render() {
+    const conflict = legacy(), on = c.enabled && !conflict;
+    document.body.classList.toggle('sp-layout', on && c.layout);
+    document.body.classList.toggle('sp-live', on);
+    document.body.classList.toggle('sp-fold', fold);
+    document.body.dataset.spTheme = on ? c.theme : '기존';
+    document.body.style.setProperty('--sp-size', c.size + 'px');
+    Object.assign(document.body.dataset, {
+        mxMenu: c.menu,
+        mxFace: c.face,
+        mxFont: c.font
+    });
+    const msg = conflict ? '이전 미트볼 첫사랑이 켜져 있어 지시와 화면이 겹치지 않도록 대기 중이에요.' : '';
+    gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + b('enable', conflict ? '기존 확장 끄고 미트볼 X 사용 · 새로고침' : c.enabled ? '열기' : '다시 사용') + '</section>';
+    const shut = activeChat ? fold : !welcome;
+    handle.hidden = on && !shut;
+    handle.innerHTML = ib('enable', 'panel', conflict ? '미트볼 X 전환' : '패널 열기');
+    root.hidden = !on || shut;
+    bar.hidden = buttons.hidden = translator.hidden = !on || !s.start;
+    if (!on) {
+        pop.hidden = true;
+        clear();
+        return;
+    }
+    if (!activeChat) {
+        pop.hidden = true;
+        bar.hidden = buttons.hidden = translator.hidden = true;
+        root.innerHTML = '<div class="sp-sky"><b>설정</b><span></span>' + b('fold', '×', false, '접기') + '</div><div class="sp-content mx-welcome"><h3>화면</h3>' + box(select('테마', 'theme', c.theme, [
+            '기존',
+            '딸기우유',
+            '세이지',
+            '사탕',
+            '연애',
+            '메신저'
+        ]) + toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + input('본문 크기', 'c.size', c.size, 'number')) + '<h3>대화</h3>' + box(toggle('CAI형', 'cai', c.cai) + toggle('문체 · 살구빛 편지', 'literary', c.literary) + toggle('선택지 · 주사위', 'quick', c.quick) + toggle('에셋', 'art', c.art) + toggle('여러 인물 함께 표시', 'multi', c.multi)) + '<small>대화를 열면 이 자리에 인물과 장면이 표시돼요.</small></div>';
+        return;
+    }
+    const isHome = tab === '인물';
+    const form = keepForm && tab === '비밀' ? formState() : null;
+    keepForm = true;
+    root.innerHTML = sky() + '<div class="sp-content ' + (isHome ? 'sp-home' : '') + '">' + (isHome ? home() : (s.start ? pageTop() : '') + page()) + '</div><nav>' + tabs.map(t => b(tab === t ? '인물' : t, t, tab === t).replace('<button', '<button' + (t === '비밀' && s.secrets.some(x => !x.open && x.leaks.length) ? ' data-dot' : ''))).join('') + '</nav>';
+    formBack(form);
+    if (isHome)
+        asset();
+    if (tab === '에셋')
+        gallery();
+    if (s.start)
+        controls();
+    else
+        notePopup();
+}
+
+function go(t) {
+    if (processing && tab === '에셋')
+        return tell('사진 처리 중이에요.');
+    tab = t;
+    note = '';
+    editing = 0;
+    keepForm = false;
+    render();
+    root.querySelector('.sp-content').scrollTop = 0;
+}
+
+function dateChange(v) {
+    if (ooc)
+        return tell('OOC 중에는 시간이 멈춰 있어요');
+    if (!Number.isFinite(v) || v < toMin('0001-01-01') || v > toMin('9999-12-31'))
+        return;
+    remember('시간 변경');
+    moveTime(s, v);
+    month = dateOf(v).slice(0, 7);
+    day = dateOf(v);
+    commit();
+    remindNow();
+}
+
+function draft(t) {
+    const a = $('send_textarea');
+    if (!a)
+        return;
+    a.value += (a.value ? '\n' : '') + t;
+    a.dispatchEvent(new Event('input', { bubbles: true }));
+    a.focus();
+}
+
+function roll() {
+    dice = Math.floor(Math.random() * 20) + 1;
+    render();
+}
+// ── 에셋 ──
+let queue = [], processing = false, session = 0, undoInput = null;
+const persona = () => /루피|luffy/i.test(ctx().name1 || '') || /^(나|user|you)?$/i.test(ctx().name1 || '') && /^(law|로우)$/i.test(s.names[0] || '') ? 'Luffy' : ctx().name1 || '나';
+const tagID = x => String(x || '').replace(/루피/g, 'Luffy').replace(/로우/g, 'Law').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 40);
+const prefix = () => tagID(current().prefix || (person < 0 ? persona() : name()));
+const folder = () => current().folder || s.names[0] || ctx().name2 || prefix();
+const labels = {
+    neutral: '기본|평온|무표정|normal',
+    smile: '미소|웃음|happy|joy',
+    laugh: '폭소|웃는|laughing',
+    cry: '눈물|울음|슬픔|sad',
+    angry: '화남|분노|anger',
+    annoyed: '짜증',
+    embarrassed: '수줍|당황|부끄|blush',
+    thinking: '생각|고민|think',
+    surprised: '놀람|놀란|surprise',
+    scared: '무서움|겁|fear',
+    pain: '아픔|고통',
+    sleep: '수면|잠'
+};
+
+function detect(n) {
+    n = n.toLowerCase();
+    return Object.keys(labels).find(k => [
+        k,
+        ...labels[k].split('|')
+    ].some(x => n.includes(x))) || '';
+}
+
+function clearQueue() {
+    session++;
+    for (const x of queue)
+        URL.revokeObjectURL(x.url);
+    queue = [];
+}
+
+function assetsPage() {
+    return box('<h3>' + esc(person < 0 ? '나 · ' + persona() : name()) + '</h3>' + row(b('owner:-1', '나', person < 0), ...s.names.map((n, i) => b('owner:' + i, n, i === person))) + input('폴더', 'p.folder', folder()) + input('파일명 앞 이름', 'p.prefix', prefix()) + input('표정', 'p.feel', current().feel) + '<small>예시 · Law 폴더에 Law와 Luffy를 함께 넣을 수 있어요. 새 폴더명은 사진 저장 시 만들어져요.</small>' + row(b('reloadArt', '다시 찾기'), b('인물', '상태창 보기')) + '<div id=mx-list></div>') + box('<h3>사진 추가</h3>' + select('긴 쪽 최대', 'maxSide', String(c.maxSide), [
+        '640',
+        '960',
+        '1280',
+        '1600',
+        '2048'
+    ]) + select('WebP 품질', 'quality', String(c.quality), [
+        '65',
+        '75',
+        '82',
+        '90',
+        '95'
+    ]) + '<label>사진 여러 장<input id=mx-pics type=file accept="image/jpeg,image/png,image/webp" multiple></label><label>폴더째 선택<input id=mx-dir type=file webkitdirectory multiple></label><small>파일명·하위 폴더에서 표정을 찾아요. 모르는 사진은 직접 고르면 돼요. 원본은 유지돼요.</small><div id=mx-previews></div>');
+}
+
+async function spriteList(dir) {
+    if (!sprites.has(dir))
+        sprites.set(dir, fetch('/api/sprites/get?name=' + encodeURIComponent(dir), { headers: ctx().getRequestHeaders?.() || {} }).then(r => {
+            if (!r.ok)
+                throw Error();
+            return r.json();
+        }).catch(() => {
+            sprites.delete(dir);
+            return [];
+        }));
+    return await sprites.get(dir);
+}
+
+async function gallery() {
+    const el = $('mx-list');
+    if (!el)
+        return;
+    preview();
+    const id = prefix().toLowerCase(), list = await spriteList(folder());
+    if (!el.isConnected)
+        return;
+    const found = list.filter(x => x.label.toLowerCase().startsWith(id + '_') || !x.label.includes('_') && folder() === name());
+    const tags = [...new Set(found.map(x => x.label.toLowerCase().replace(id + '_', '').replace(/\d+$/, '')))];
+    el.innerHTML = '<small>' + found.length + '장 · ' + tags.length + '가지 표정</small>' + row(...tags.map(x => b('facepick:' + x, x, x === current().feel)));
+}
+
+function preview() {
+    const el = $('mx-previews');
+    if (!el)
+        return;
+    const size = n => (n / 1024).toFixed(0) + ' KB';
+    el.innerHTML = queue.map((x, i) => '<div class="mx-preview"><img src="' + x.url + '" alt=""><div><small>' + esc(x.name) + ' · ' + size(x.orig) + ' → ' + size(x.blob.size) + '</small><input list=mx-tags data-tag="' + i + '" placeholder="표정 선택" value="' + esc(x.tag) + '"></div>' + b('dropfile:' + i, '×') + '</div>').join('') + '<datalist id=mx-tags>' + Object.keys(labels).map(k => '<option value="' + k + '">').join('') + '</datalist>' + (processing ? '처리 중…' : queue.length ? row(b('vision', '빈 태그 사진 판독 · AI'), b('filltags', '빈 태그 일괄 지정'), b('upload', queue.length + '장 저장', true), b('cancelpics', '취소')) : '');
+}
+
+async function convert(files) {
+    if (processing)
+        return;
+    processing = true;
+    const token = session;
+    let bad = 0;
+    try {
+        for (const f of files) {
+            if (token !== session)
+                break;
+            if (!/^image\/(png|jpeg|webp)$/.test(f.type)) {
+                bad++;
+                continue;
+            }
+            try {
+                const im = await createImageBitmap(f), canvas = document.createElement('canvas'), scale = Math.min(1, c.maxSide / Math.max(im.width, im.height));
+                canvas.width = Math.max(1, Math.round(im.width * scale));
+                canvas.height = Math.max(1, Math.round(im.height * scale));
+                canvas.getContext('2d').drawImage(im, 0, 0, canvas.width, canvas.height);
+                im.close();
+                let blob = await new Promise(ok => canvas.toBlob(ok, 'image/webp', c.quality / 100));
+                canvas.width = 0;
+                if (scale === 1 && f.type === 'image/webp' && blob?.size >= f.size)
+                    blob = f;
+                if (!blob || blob.type !== 'image/webp')
+                    throw Error();
+                if (token !== session)
+                    break;
+                queue.push({
+                    name: f.name,
+                    orig: f.size,
+                    blob,
+                    url: URL.createObjectURL(blob),
+                    tag: detect(f.name) || detect(f.webkitRelativePath || '')
+                });
+                preview();
+            } catch {
+                bad++;
+            }
+        }
+    } finally {
+        processing = false;
+        preview();
+        if (bad)
+            tell(bad + '개는 사진 형식을 확인해 주세요.');
+    }
+}
+
+async function upload() {
+    if (processing || !queue.length)
+        return;
+    const dir = folder().trim(), id = prefix(), token = session, p = current();
+    if (!id || !dir || dir.split('/').some(x => !x || x.startsWith('.') || /[\\:*?"<>|]/.test(x)) || dir.split('/').length > 2)
+        return tell('폴더와 인물 이름을 확인해 주세요.');
+    if (queue.some(x => !tagID(x.tag)))
+        return tell('빈 표정 태그를 먼저 골라 주세요.');
+    processing = true;
+    preview();
+    let count = 0;
+    try {
+        while (queue.length && token === session) {
+            const x = queue[0], tag = tagID(x.tag).toLowerCase(), base = id + '_' + tag + String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10, '0');
+            const form = new FormData();
+            form.append('name', dir);
+            form.append('label', tag);
+            form.append('spriteName', base);
+            form.append('avatar', x.blob, base + '.webp');
+            const headers = new Headers(ctx().getRequestHeaders());
+            headers.delete('Content-Type');
+            const r = await fetch('/api/sprites/upload', {
+                method: 'POST',
+                headers,
+                body: form
+            });
+            if (!r.ok)
+                throw Error();
+            sprites.delete(dir);
+            if (token !== session)
+                return;
+            if (!count) {
+                p.folder = dir;
+                p.prefix = id;
+                p.feel = tag;
+                persist();
+            }
+            count++;
+            URL.revokeObjectURL(x.url);
+            queue.shift();
+            preview();
+        }
+        tell(count + '장 저장했어요.');
+    } catch {
+        tell(count + '장 저장 · 남은 사진은 다시 시도해 주세요.');
+    } finally {
+        processing = false;
+        preview();
+        gallery();
+    }
+}
+
+function assetAction(a, i, k) {
+    if (processing)
+        return tell('처리가 끝난 뒤 바꿀 수 있어요.');
+    if (a === 'owner') {
+        if (queue.length && !confirm('저장 전 사진 목록을 비우고 인물을 변경할까요?'))
+            return;
+        clearQueue();
+        person = i;
+        helper = {};
+        render();
+    }
+    if (a === 'reloadArt') {
+        sprites.clear();
+        render();
+    }
+    if (a === 'facepick') {
+        current().feel = k;
+        commit();
+    }
+    if (a === 'dropfile') {
+        URL.revokeObjectURL(queue[i].url);
+        queue.splice(i, 1);
+        preview();
+    }
+    if (a === 'cancelpics') {
+        clearQueue();
+        preview();
+    }
+    if (a === 'filltags') {
+        const t = tagID(window.prompt('빈 사진에 붙일 표정 태그', 'neutral'));
+        if (t)
+            queue.forEach(x => {
+                if (!x.tag)
+                    x.tag = t;
+            });
+        preview();
+    }
+    if (a === 'vision')
+        return visionTags();
+    if (a === 'upload')
+        return upload();
+}
+
+async function visionTags() {
+    const pending = queue.filter(x => !x.tag.trim()), token = session;
+    if (!pending.length)
+        return tell('빈 태그가 없어요.');
+    if (!confirm('태그가 없는 사진 ' + pending.length + '장을 실리태번 이미지 설명에 설정된 AI 제공자에게 보냅니다. 사진당 1회, 최대 ' + pending.length + '회 비용이 발생할 수 있어요. 진행할까요?'))
+        return;
+    processing = true;
+    preview();
+    let count = 0;
+    try {
+        const {getMultimodalCaption} = await import('/scripts/extensions/shared.js');
+        for (const x of pending) {
+            if (token !== session || tab !== '에셋')
+                break;
+            const url = await new Promise((ok, no) => {
+                const f = new FileReader();
+                f.onload = () => ok(f.result);
+                f.onerror = no;
+                f.readAsDataURL(x.blob);
+            });
+            const answer = await getMultimodalCaption(url, 'Choose the primary facial expression from ' + Object.keys(labels).join(', ') + '. Reply with exactly one label. If no face is visible return unknown.');
+            x.tag = detect(answer || '');
+            if (x.tag)
+                count++;
+            preview();
+        }
+    } catch {
+        tell('이미지 설명 연결을 확인해 주세요.');
+    } finally {
+        processing = false;
+        preview();
+        if (count)
+            tell(count + '장 판독 · 태그를 확인한 뒤 저장해 주세요.');
+    }
+}
+// ── 번역 ──
+const languages = [
+    '한국어',
+    'English',
+    '日本語',
+    '简体中文',
+    '繁體中文',
+    'Español',
+    'Français',
+    'Deutsch'
+];
+
+function transSettings() {
+    return box('<h3>번역</h3>' + select('번역 방식', 'engine', c.engine, [
+        '현재 AI',
+        '실리태번 번역'
+    ]) + select('입력 →', 'inLang', c.inLang, languages) + select('답변 →', 'outLang', c.outLang, languages) + select('입력 처리', 'replaceMode', c.replaceMode, [
+        '미리보기',
+        '바로 교체'
+    ]) + toggle('교체 전 비용 확인', 'warnTr', c.warnTr) + toggle('답변 번역 버튼', 'manualTr', c.manualTr) + toggle('본편 답에 번역 포함', 'translate', c.translate) + toggle('번역 먼저 보기', 'trFirst', c.trFirst) + input('이름·용어 지침', 'c.gloss', c.gloss) + '<small>현재 AI는 누른 글만 요청해요. 실리태번 번역은 번역 확장에 지정한 제공자를 사용해요. 본편 번역은 출력량이 늘어나요.</small>' + b('undoTr', '입력 원문 복원'));
+}
+
+async function convertText(text, lang) {
+    if (c.engine === '실리태번 번역') {
+        if (typeof globalThis.translate !== 'function')
+            throw Error('실리태번 번역 확장을 켜 주세요.');
+        return globalThis.translate(text, [
+            'ko',
+            'en',
+            'ja',
+            'zh-CN',
+            'zh-TW',
+            'es',
+            'fr',
+            'de'
+        ][languages.indexOf(lang)]);
+    }
+    return ctx().generateRaw({
+        prompt: text,
+        systemPrompt: 'Translate the supplied passage to ' + lang + '. Return only the translation. Keep paragraph breaks and <me> tags. ' + c.gloss,
+        trimNames: false
+    });
+}
+
+function setDraft(text) {
+    const a = $('send_textarea');
+    a.value = text;
+    a.dispatchEvent(new Event('input', { bubbles: true }));
+    a.focus();
+}
+
+async function translateInput() {
+    const a = $('send_textarea'), source = a?.value;
+    if (!source?.trim() || busy || turn)
+        return;
+    if (c.warnTr && !confirm(c.engine + '로 입력문만 ' + c.inLang + ' 번역 1회 요청할까요?'))
+        return;
+    const id = activeChat;
+    busy = true;
+    try {
+        const out = await convertText(source, c.inLang);
+        if (!out || id !== idOf() || a.value !== source)
+            return;
+        if (c.replaceMode === '미리보기' && !confirm(out + '\n\n입력창에 넣을까요? 자동 전송하지 않아요.'))
+            return;
+        undoInput = {
+            out,
+            source
+        };
+        setDraft(out);
+    } catch {
+        tell('번역 연결을 확인해 주세요. 원문을 유지했어요.');
+    } finally {
+        busy = false;
+    }
+}
+const translations = new Map();
+
+function addTranslateButton(box, raw) {
+    const btn = document.createElement('button');
+    btn.className = 'mx-translate';
+    btn.type = 'button';
+    btn.textContent = '번역';
+    (box.querySelector('.sp-story') || box.querySelector('.mes_text')).after(btn);
+    btn.onclick = async () => {
+        if (busy || turn)
+            return;
+        const key = raw.mes + '|' + c.outLang + '|' + c.engine;
+        const shown = box.querySelector('.mx-output');
+        if (shown) {
+            shown.remove();
+            btn.textContent = '번역';
+            return;
+        }
+        if (!translations.has(key) && c.warnTr && !confirm('이 답변만 ' + c.outLang + ' 번역 1회 요청할까요?'))
+            return;
+        busy = true;
+        try {
+            const out = translations.get(key) || await convertText(parse(raw.mes).body, c.outLang);
+            if (!out || !btn.isConnected)
+                return;
+            if (translations.size >= 24)
+                translations.delete(translations.keys().next().value);
+            translations.set(key, out);
+            const p = document.createElement('div');
+            p.className = 'mx-output';
+            p.textContent = out.replace(/<\/?me>/gi, '');
+            btn.before(p);
+            btn.textContent = '번역 접기';
+        } catch {
+            tell('번역 연결을 확인해 주세요.');
+        } finally {
+            busy = false;
+        }
+    };
+}
+
+function extraPage() {
+    return box('<h3>연락</h3>' + toggle('문자 · 전화', 'phone', c.phone) + select('먼저 연락', 'contact', c.contact, [
+        '없음',
+        '가끔',
+        '자주'
+    ]) + select('표시 언어', 'smsLang', c.smsLang, [
+        '기존',
+        ...languages
+    ]) + select('대상', 'recipient', s.recipient || s.names[0], s.names) + row(b('sms', '문자'), b('call', '전화'), b('endCall', '종료')) + '<small>선택한 연락 방식은 본편 지시에 들어가요.</small><p>' + esc(s.line || '') + '</p>') + box('<h3>관계와 전개</h3>' + select('관계 난이도', 'difficulty', c.difficulty, [
+        '기존',
+        '천천히',
+        '빠르게'
+    ]) + select('수치 변화', 'speed', c.speed, [
+        '느리게',
+        '보통',
+        '빠르게'
+    ]) + toggle('관계 이벤트', 'encounters', c.encounters) + toggle('소식', 'news', c.news) + toggle('연인의 손길', 'touch', c.touch) + select('선택지 빈도', 'freq', c.freq, [
+        '매번',
+        '두 턴마다',
+        '세 턴마다',
+        '필요할 때'
+    ]) + input('목표 글자 수', 'c.target', c.target, 'number'));
+}
+
+function moreHint() {
+    const turns = s.seen.length, skip = c.freq === '두 턴마다' && turns % 2 || c.freq === '세 턴마다' && turns % 3;
+    const text = prompt(s, skip ? {
+        ...c,
+        quick: false
+    } : c, ooc, pass, dice);
+    if (ooc)
+        return text;
+    return [
+        text,
+        c.art ? '사용자 ' + persona() + '의 상태와 표정은 people에 name="나"로만 표기.' : '',
+        c.target > 0 ? '본문 약 ' + clamp(c.target, 50, 15000) + '자.' : '',
+        c.difficulty !== '기존' ? '관계 진전 ' + c.difficulty : '',
+        c.quick && c.freq === '필요할 때' ? '중요한 갈림길에서만 choices 제공.' : '',
+        c.phone ? s.line : '',
+        !s.quiet && s.rules[2] && c.phone ? '연락은 등록 인물만. 선연락 ' + c.contact + ' 문자 언어 ' + c.smsLang : '',
+        c.touch ? '연인 사이에서만 합의된 자연스러운 스킨십 허용.' : '',
+        !s.quiet && c.encounters ? '관계에 맞는 작은 계기 허용.' : '',
+        !s.quiet && c.news ? '장면과 관련된 세계 소식 가끔 허용.' : ''
+    ].filter(Boolean).join('\n');
+}
+
+function notePopup() {
+    pop.hidden = !editor || !active() || !s.start;
+    if (pop.hidden)
+        return;
+    const r = $('send_form').getBoundingClientRect();
+    Object.assign(pop.style, {
+        left: r.left + 'px',
+        width: r.width + 'px',
+        top: r.top - 6 + 'px',
+        maxHeight: Math.max(160, Math.min(innerHeight * 0.6, r.top - 14)) + 'px'
+    });
+}
+
+function selectFeedback() {
+    const tool = element('mx-range');
+    tool.hidden = true;
+    document.body.append(tool);
+    document.addEventListener('mouseup', e => {
+        if (tool.contains(e.target))
+            return;
+        tool.hidden = true;
+        if (!active() || !s.start)
+            return;
+        const sel = getSelection();
+        if (!sel.rangeCount || sel.isCollapsed)
+            return;
+        const range = sel.getRangeAt(0).cloneRange(), el = range.commonAncestorContainer;
+        if (!(el.nodeType === 1 ? el : el.parentElement)?.closest('#chat .mes_text,#chat .sp-story p,#chat .mx-output'))
+            return;
+        const quote = sel.toString().trim().slice(0, 1200);
+        if (!quote)
+            return;
+        const r = range.getBoundingClientRect();
+        tool.innerHTML = b('feedback', 'OOC') + b('correct', '수정') + b('erase', '삭제');
+        tool.hidden = false;
+        tool.style.left = clamp(r.left, 4, innerWidth - 190) + 'px';
+        tool.style.top = Math.max(4, r.top - 44) + 'px';
+        const id = activeChat;
+        tool.onmousedown = e => e.preventDefault();
+        tool.onclick = e => {
+            const action = e.target.closest('button')?.dataset.act;
+            if (!action || id !== idOf())
+                return;
+            tool.hidden = true;
+            const fix = window.prompt(action === 'feedback' ? '다음 답에 반영할 내용' : action === 'correct' ? '수정 내용 · 다음 답에 반영' : '이 부분을 없는 일로 처리할 이유 (선택)', action === 'correct' ? quote : '');
+            if (fix === null)
+                return;
+            s.notes[0] += (s.notes[0] ? '\n' : '') + '(OOC: 「' + quote + '」 ' + (action === 'erase' ? '없었던 일로 처리. ' : action === 'correct' ? '정정 → ' : '') + fix + ')';
+            persist();
+            editor = true;
+            controls();
+            notePopup();
+            sel.removeAllRanges();
+        };
+    });
+}
+const fixedHoliday = date => c.holidays ? holiday(date) : '';
+const routineOn = date => s.routines.filter(r => repeatsOn(r, date));
+
+function reminders() {
+    const now = dateOf(s.now);
+    return [
+        ...s.events.filter(e => e.date === now),
+        ...routineOn(now)
+    ].map(e => e.part + ' ' + e.title);
+}
+
+function remindNow() {
+    if (c.remind && c.plan && reminders().length)
+        tell('오늘 · ' + reminders().slice(0, 3).join(' / '));
+}
+
+// ── 누른 동작과 입력 ──
+async function act(e) {
+    const el = e.target.closest('[data-act]');
+    if (!el)
+        return;
+    e.preventDefault();
+    e.stopPropagation();
+    const [a, k] = el.dataset.act.split(':'), i = Number(k);
+    if (a === 'enable') {
+        if (legacy()) {
+            if (!confirm('기존 미트볼 첫사랑을 비활성화하고 새로고침할까요? 파일과 기존 설정은 유지돼요.'))
+                return;
+            const ext = await import('/scripts/extensions.js');
+            await ext.disableExtension('third-party/meatball-first-love');
+            return;
+        }
+        c.enabled = true;
+        if (activeChat) {
+            c.folded = fold = false;
+        } else
+            welcome = true;
+        config();
+        render();
+        return;
+    }
+    if (a === 'fold') {
+        if (activeChat) {
+            c.folded = fold = true;
+            config();
+        } else
+            welcome = false;
+        render();
+        return;
+    }
+    if (!active())
+        return;
+    if (tabs.includes(a) || [
+            '전달',
+            '인물',
+            'edit',
+            '시작',
+            '에셋',
+            '번역',
+            '세부'
+        ].includes(a))
+        return go(a);
+    if ([
+            'bag',
+            'wallet',
+            'wear',
+            'cat'
+        ].includes(a)) {
+        note = note === a ? '' : a;
+        render();
+        return;
+    }
+    if ([
+            'owner',
+            'reloadArt',
+            'facepick',
+            'dropfile',
+            'cancelpics',
+            'filltags',
+            'vision',
+            'upload'
+        ].includes(a))
+        return assetAction(a, i, k);
+    if (a === 'undoTr') {
+        if (!undoInput || $('send_textarea').value !== undoInput.out)
+            return tell('수정된 초안은 유지했어요.');
+        setDraft(undoInput.source);
+        undoInput = null;
+        return;
+    }
+    if ([
+            'sms',
+            'call',
+            'endCall',
+            'stop'
+        ].includes(a)) {
+        remember(a);
+        if (a === 'stop')
+            s.place = stops()[i] || s.place;
+        else {
+            s.line = a === 'endCall' ? '' : (s.recipient || s.names[0] || '상대') + (a === 'sms' ? '와 문자 대화' : '와 전화 통화');
+            s.line && (c.phone = true);
+            config();
+        }
+        commit();
+        return;
+    }
+    if (a === 'help')
+        return ask();
+    if (a === 'applyHelp')
+        return applyHelp();
+    if (a === 'cancelHelp') {
+        helper = {};
+        render();
+        return;
+    }
+    if (a === 'start') {
+        s.start = true;
+        tab = '인물';
+        commit();
+        return;
+    }
+    if (a === 'peek') {
+        el.setAttribute('aria-pressed', String(el.classList.toggle('show')));
+        return;
+    }
+    if (a === 'secret')
+        return saveSecret();
+    if ([
+            'editSecret',
+            'delSecret',
+            'calmSecret',
+            'openSecret',
+            'lockSecret',
+            'cancelSecret'
+        ].includes(a))
+        return secretAction(a, i);
+    if (a === 'pause') {
+        c.enabled = false;
+        config();
+        render();
+        decorate();
+        return;
+    }
+    if (a === 'fold') {
+        if (activeChat) {
+            c.folded = fold = true;
+            config();
+        } else
+            welcome = false;
+        render();
+        return;
+    }
+    if (a === 'more') {
+        more = !more;
+        render();
+        return;
+    }
+    if (a === 'dismiss')
+        return info('');
+    if (a === 'stage' || a === 'mood')
+        return info(el.title);
+    if (a === 'thought')
+        return info(person < 0 ? '속마음은 등장인물만 보여요.' : current().thought || '아직 속마음이 없어요.');
+    if (a === 'rel') {
+        const n = person < 0 ? Math.max(s.last || 0, 0) : person, p = s.persons[n];
+        if (!p)
+            return;
+        return info([
+            i,
+            i + 2
+        ].map(j => {
+            const k = fields[j], d = p.delta[k] || 0;
+            return (j < 2 ? s.names[n] + ' → 나' : '나 → ' + s.names[n]) + ' ' + (i ? '신뢰' : '호감') + ' ' + (p[k] - d) + ' → ' + p[k] + ' ' + (d ? p.why[k] : '변화 없음');
+        }).join('\n'));
+    }
+    if (a === 'left' || a === 'right') {
+        if (queue.length && !confirm('사진 목록을 비우고 인물을 변경할까요?'))
+            return;
+        clearQueue();
+        helper = {};
+        const len = s.names.length + 1;
+        person = (person + 1 + len + (a === 'left' ? -1 : 1)) % len - 1;
+        if (person >= 0)
+            s.last = person;
+        more = false;
+        go('인물');
+        return;
+    }
+    if (a === 'person') {
+        if (queue.length && !confirm('사진 목록을 비우고 인물을 변경할까요?'))
+            return;
+        clearQueue();
+        helper = {};
+        person = s.last = i;
+        go('인물');
+        return;
+    }
+    if (a === 'note' || a === 'plus') {
+        editor = !editor;
+        controls();
+        if (editor)
+            pop.querySelector('textarea')?.focus({ preventScroll: true });
+        return;
+    }
+    if (a === 'ooc') {
+        editor = false;
+        ooc = !ooc;
+        dice = 0;
+        pass = false;
+        clear();
+        render();
+        return;
+    }
+    if (a === 'tr')
+        return translateInput();
+    if (a === 'choice') {
+        const x = s.options[i];
+        if (x) {
+            draft(x[1]);
+            if (x[0] === '모험' && !dice)
+                roll();
+        }
+        return;
+    }
+    if (a === 'roll') {
+        roll();
+        return;
+    }
+    if (a === 'saveNote') {
+        const n = window.prompt('작가 노트 이름');
+        if (n && s.notes.join('').trim()) {
+            c.presets.push({
+                n: cut(n),
+                t: s.notes.join('\n').trim(),
+                on: false
+            });
+            config();
+            render();
+        }
+        return;
+    }
+    if (a === 'delPreset') {
+        if (confirm('이 묶음을 삭제할까요?')) {
+            c.presets.splice(i, 1);
+            config();
+            render();
+        }
+        return;
+    }
+    if (a === 'undo') {
+        if (!prev)
+            return tell('이번에 되돌릴 변경이 없어요.');
+        s = prev;
+        prev = null;
+        person = s.names.length ? 0 : -1;
+        month = dateOf(s.now).slice(0, 7);
+        day = dateOf(s.now);
+        tab = s.start ? '인물' : '시작';
+        commit();
+        return;
+    }
+    if (a === 'next' || a === 'prev') {
+        let dt = new Date(month + '-01T00:00Z');
+        dt.setUTCMonth(dt.getUTCMonth() + (a === 'next' ? 1 : -1));
+        month = dt.toISOString().slice(0, 7);
+        day = month + '-01';
+        render();
+        return;
+    }
+    if (a === 'advance')
+        return dateChange(s.now + i);
+    if (a === 'today') {
+        day = dateOf(s.now);
+        month = day.slice(0, 7);
+        render();
+        return;
+    }
+    if (a === 'date') {
+        day = k;
+        render();
+        return;
+    }
+    if (a === 'move')
+        return dateChange(toMin(day) + i * 60);
+    if (a === 'season')
+        return dateChange(toMin(dateOf(s.now).slice(0, 4) + '-' + [
+            '03',
+            '06',
+            '09',
+            '12'
+        ][i] + '-01') + 540);
+    if (a === 'jump') {
+        const m = document.querySelector('#chat .mes[mesid="' + i + '"]');
+        if (m)
+            m.scrollIntoView({ block: 'center' });
+        else
+            tell('해당 메시지가 아직 화면에 없어요.');
+        return;
+    }
+    if (a === 'export') {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([JSON.stringify({
+                version: 1,
+                s,
+                c
+            })], { type: 'application/json' }));
+        link.download = '미트볼 X-' + dateOf(s.now) + '.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+        return;
+    }
+    remember(a);
+    if (a === 'new')
+        addPerson(s, $('sp-new').value);
+    if (a === 'mode')
+        s.mode = i;
+    if (a === 'pick') {
+        let list = s.picks[s.mode];
+        if (list.includes(i))
+            list.splice(list.indexOf(i), 1);
+        else
+            list.push(i);
+    }
+    if (a === 'clearScene') {
+        s.line = '';
+        s.notes[0] = '';
+        s.mode = 0;
+        s.quiet = false;
+        s.rules = initial().rules;
+    }
+    if (a === 'recall')
+        s.notes[0] = c.presets[i].t;
+    if (a === 'drop')
+        s.bag.splice(i, 1);
+    if (a === 'additem') {
+        const n = cut($('sp-item').value);
+        if (n)
+            s.bag.push(n + ' × ' + clamp($('sp-num').value, 1, 9999));
+    }
+    if (a === 'em') {
+        const n = cut($('sp-em').value, 12);
+        if (n)
+            current().effects.push({
+                name: n,
+                reason: cut($('sp-reason').value),
+                until: s.now + 120
+            });
+    }
+    if (a === 'delEm')
+        current().effects.splice(i, 1);
+    if (a === 'delRoutine')
+        s.routines.splice(i, 1);
+    if (a === 'event') {
+        const title = cut($('sp-task').value), part = $('sp-part').value, repeat = $('mx-repeat').value;
+        if (title) {
+            if (part === '날짜 없음')
+                s.promises.push(title);
+            else if (repeat !== '한 번')
+                s.routines.push({
+                    title,
+                    part,
+                    date: day,
+                    repeat
+                });
+            else
+                s.events.push({
+                    title,
+                    part,
+                    date: day
+                });
+        }
+    }
+    if (a === 'undoTime') {
+        const moved = undoTime(s, i);
+        month = dateOf(s.now).slice(0, 7);
+        day = dateOf(s.now);
+        tell('되돌렸어요' + (moved ? ' · 일정 ' + moved + '개도 옮겼어요' : ''));
+    }
+    if (a === 'addGauge') {
+        const n = cut($('sp-gauge').value, 6).replace(/["{}:,]/g, '');
+        if (n && !c.extra.some(x => x.n === n)) {
+            c.extra = [
+                ...c.extra,
+                {
+                    n,
+                    color: [
+                        '#b08fd8',
+                        '#e0a341',
+                        '#6fb39a'
+                    ][c.extra.length]
+                }
+            ];
+            config();
+        }
+    }
+    if (a === 'delGauge') {
+        c.extra = c.extra.filter((_, j) => j !== i);
+        config();
+    }
+    if (a === 'remove')
+        s.events.splice(i, 1);
+    if (a === 'done')
+        s.promises.splice(i, 1);
+    commit();
+}
+
+async function change(e) {
+    const t = e.target, {check, opt, val} = t.dataset, k = check || opt || val;
+    if (!active() && !(c.enabled && !legacy() && !activeChat && [
+            'theme',
+            'layout',
+            'c.size',
+            'cai',
+            'literary',
+            'quick',
+            'art',
+            'multi'
+        ].includes(k)))
+        return;
+    if (t.id === 'mx-pics' || t.id === 'mx-dir') {
+        const files = Array.from(t.files);
+        t.value = '';
+        return convert(files);
+    }
+    if (t.dataset.tag != null) {
+        if (!processing && queue[t.dataset.tag])
+            queue[t.dataset.tag].tag = t.value;
+        return;
+    }
+    if (t.id === 'sp-file') {
+        const file = t.files[0], id = activeChat;
+        if (!file || file.size > 1000000)
+            return;
+        try {
+            const data = JSON.parse(await file.text());
+            if (data.version !== 1 || !data.s || !data.c)
+                throw Error();
+            data.c = {
+                ...structuredClone(defaults),
+                ...data.c
+            };
+            data.s = {
+                ...initial(),
+                ...data.s
+            };
+            for (const [sample, x] of [
+                    [
+                        defaults,
+                        data.c
+                    ],
+                    [
+                        initial(),
+                        data.s
+                    ]
+                ])
+                for (const [n, v] of Object.entries(sample))
+                    if (typeof v !== typeof x[n] || Array.isArray(v) !== Array.isArray(x[n]))
+                        throw Error();
+            if (!data.c.colors.every(v => /^#[a-f0-9]{6}$/i.test(v)) || !Number.isFinite(data.s.now) || data.s.persons.length !== data.s.names.length || data.s.events.some(x => x.at != null && !Number.isInteger(x.at)))
+                throw Error();
+            if (id !== idOf() || !confirm('현재 상태와 미트볼 X 설정을 백업으로 바꿀까요?'))
+                return;
+            remember('복원');
+            s = tidyState(data.s);
+            editing = 0;
+            c = data.c;
+            person = s.names.length ? 0 : -1;
+            tab = '인물';
+            month = dateOf(s.now).slice(0, 7);
+            day = dateOf(s.now);
+            config();
+            commit();
+        } catch {
+            tell('백업 파일을 확인해 주세요.');
+        }
+        return;
+    }
+    if (!k)
+        return;
+    let v = check ? t.checked : t.type === 'number' ? Number(t.value) : t.value;
+    if (k === 'now') {
+        if (v)
+            dateChange(Date.parse(v + 'Z') / 60000);
+        return;
+    }
+    if (k === 'pass') {
+        pass = v;
+        return;
+    }
+    if (k.startsWith('preset'))
+        c.presets[Number(k.slice(6))].on = v;
+    else if (k.startsWith('label'))
+        c.labels[Number(k.slice(5))] = cut(v, 4);
+    else if (k.startsWith('extra'))
+        c.extra[Number(k.slice(5))].color = v;
+    else if (k.startsWith('color'))
+        c.colors[Number(k.slice(5))] = v;
+    else if (k === 'c.rate') {
+        c.rate = Math.max(0, v);
+        t.closest('section').querySelector('small').textContent = '약 ' + (s.cash * c.rate).toLocaleString() + '원';
+    } else if (k.startsWith('c.'))
+        c[k.slice(2)] = k === 'c.size' ? clamp(v, 12, 26) : v;
+    else if (Object.hasOwn(defaults, k)) {
+        c[k] = typeof defaults[k] === 'number' ? parseInt(v) || 0 : v;
+    } else {
+        remember(k);
+        if (k.startsWith('rule'))
+            s.rules[Number(k.slice(4))] = v;
+        else if (k.startsWith('x.'))
+            current().ex[k.slice(2)] = clamp(v, 0, 100);
+        else if (k.startsWith('p.')) {
+            const n = k.slice(2);
+            current()[n] = typeof v === 'number' ? clamp(v, fields.includes(n) ? -100 : 0, 100) : cut(v);
+            if (fields.includes(n)) {
+                current().delta[n] = 0;
+            }
+            if (n === 'prefix' || n === 'folder')
+                setTimeout(gallery, 50);
+        } else if ([
+                'recipient',
+                'route'
+            ].includes(k))
+            s[k] = v;
+        else if (Object.hasOwn(s, k))
+            s[k] = [
+                'interval',
+                'days'
+            ].includes(k) ? clamp(v, 1, 365) : v;
+        persist();
+    }
+    if (check || opt || t.type === 'color') {
+        config();
+        render();
+        decorate();
+    } else if (k.startsWith('c.') || k.startsWith('label')) {
+        config();
+        if (k === 'c.size')
+            document.body.style.setProperty('--sp-size', c.size + 'px');
+    }
+}
+// ── 대화 꾸미기 : 바뀐 메시지만 다시 그린다 ──
+const drawn = new WeakMap();
+
+function undraw(box) {
+    const d = drawn.get(box);
+    if (!d)
+        return;
+    drawn.delete(box);
+    d.hidden?.classList.remove('sp-hidden');
+    for (const x of box.querySelectorAll('.sp-story,.mx-translate,.mx-output'))
+        x.remove();
+    box.querySelector('.mes_text')?.classList.remove('sp-original');
+}
+
+function drawMessage(box, m, seen) {
+    const el = box.querySelector('.mes_text'), {data, parts, body} = parse(m.mes), translated = cut(data.ko, 20000), split = c.cai && parts, d = drawn.get(box);
+    if (split || translated || c.hide && seen) {
+        const panel = element('');
+        panel.removeAttribute('id');
+        panel.className = 'sp-story sp-ui';
+        const prevBox = box.previousElementSibling, hide = prevBox?.matches('.mes[is_user="true"]') && (c.hide || split);
+        const draw = useTr => {
+            panel.replaceChildren();
+            const r = useTr ? parse(translated) : {
+                parts,
+                body
+            };
+            for (const [who, text] of c.cai && r.parts ? [
+                    [
+                        ctx().name1,
+                        r.parts[1]
+                    ],
+                    [
+                        m.name,
+                        r.parts[2]
+                    ]
+                ] : [[
+                        '',
+                        r.body
+                    ]]) {
+                const part = document.createElement('div');
+                if (who) {
+                    const n = document.createElement('b');
+                    n.textContent = who;
+                    part.append(n);
+                    part.className = who === ctx().name1 ? 'sp-mine' : 'sp-theirs';
+                }
+                const p = document.createElement('p');
+                p.textContent = text;
+                part.append(p);
+                panel.append(part);
+            }
+            if (translated) {
+                panel.ondblclick = () => draw(!useTr);
+                const a = document.createElement('button');
+                a.textContent = useTr ? '원문' : '번역';
+                a.onclick = () => draw(!useTr);
+                panel.append(a);
+            }
+            if (hide) {
+                const a = document.createElement('button');
+                a.textContent = '입력 메모 보기 / 접기';
+                a.onclick = () => prevBox.classList.toggle('sp-hidden');
+                panel.append(a);
+            }
+        };
+        if (hide) {
+            prevBox.classList.add('sp-hidden');
+            d.hidden = prevBox;
+        }
+        draw(!!translated && c.trFirst);
+        el.classList.add('sp-original');
+        el.after(panel);
+        d.panel = panel;
+    }
+    if (c.manualTr && !data.ko)
+        addTranslateButton(box, m);
+}
+
+function decorateNow() {
+    const on = active() && s.start, chat = ctx().chat, seen = new Set(on ? s.seen.map(x => x.split('/')[0]) : []), look = on ? [
+            c.cai,
+            c.hide,
+            c.trFirst,
+            c.manualTr,
+            ctx().name1
+        ].join('|') : '';
+    for (const box of document.querySelectorAll('#chat .mes[mesid]')) {
+        const id = box.getAttribute('mesid'), m = on && chat?.[Number(id)];
+        if (!m || m.is_user || m.is_system || !box.querySelector('.mes_text')) {
+            undraw(box);
+            continue;
+        }
+        const d = drawn.get(box), key = look + '|' + (c.hide && seen.has(id));
+        if (d && d.mes === m.mes && d.key === key && (!d.panel || d.panel.isConnected) && (!d.hidden || d.hidden === box.previousElementSibling))
+            continue;
+        undraw(box);
+        drawn.set(box, {
+            mes: m.mes,
+            key
+        });
+        drawMessage(box, m, seen.has(id));
+    }
+}
+let decorateTimer;
+
+function decorate(wait = 0) {
+    clearTimeout(decorateTimer);
+    decorateTimer = setTimeout(decorateNow, wait);
+}
+
+// ── 시작 ──
+function setup() {
+    if (started)
+        return;
+    started = true;
+    document.body.append(root, handle, pop);
+    ($('extensions_settings2') || $('extensions_settings'))?.append(gear);
+    for (const node of [
+            root,
+            handle,
+            buttons,
+            bar,
+            gear,
+            translator,
+            pop
+        ]) {
+        node.addEventListener('click', act);
+        node.addEventListener('change', change);
+    }
+    pop.oninput = e => {
+        if (e.target.dataset.note != null) {
+            s.notes[Number(e.target.dataset.note)] = e.target.value;
+            persist();
+        }
+    };
+    const {
+        eventSource: bus,
+        eventTypes: E
+    } = ctx();
+    const on = (name, fn) => {
+        if (E[name])
+            bus.on(E[name], fn);
+    };
+    on('CHAT_CHANGED', load);
+    on('GENERATION_AFTER_COMMANDS', (type, opts, dry) => {
+        if (!active() || !s.start || busy || dry || [
+                'quiet',
+                'impersonate'
+            ].includes(type) || opts?.quiet_prompt) {
+            clear();
+            return;
+        }
+        turn = {
+            id: activeChat,
+            ooc,
+            done: false
+        };
+        ctx().setExtensionPrompt(key, hint(), 1, 1, false, 0);
+    });
+    on('MESSAGE_RECEIVED', (id, type) => {
+        if (!turn || turn.done || turn.ooc || turn.id !== idOf() || !active() || type === 'first_message')
+            return;
+        const m = ctx().chat?.[id];
+        if (!m || m.is_user || m.is_system)
+            return;
+        turn.done = true;
+        dice = 0;
+        const hash = Array.from(m.mes || '').reduce((n, x) => Math.imul(n ^ x.charCodeAt(0), 16777619), -2128831035);
+        const token = id + '/' + hash;
+        if (s.seen.includes(token))
+            return;
+        if (s.lastId === Number(id) && prev && s.trail[0] === '답 ' + id)
+            s = structuredClone(prev);
+        remember('답 ' + id);
+        const changes = parse(m.mes).data;
+        if (Array.isArray(changes.people))
+            for (const x of changes.people) {
+                if (!x || typeof x !== 'object')
+                    continue;
+                if ([
+                        persona(),
+                        ctx().name1,
+                        s.me.prefix
+                    ].filter(Boolean).some(n => String(n).toLowerCase() === String(x.name).toLowerCase()) || /루피|luffy/i.test(persona()) && /^(루피|luffy)$/i.test(x.name))
+                    x.name = '나';
+            }
+        const reply = parse(m.mes), last = ctx().chat.slice(0, Number(id)).findLast(x => x.is_user)?.mes || '';
+        const leaks = findLeaks(s, reply.body + '\n' + cut(changes.ko, 20000), last);
+        for (const x of s.secrets)
+            x.back = false;
+        for (const h of leaks) {
+            const x = s.secrets.find(x => x.id === h.id);
+            x.back = true;
+            x.leaks = [
+                ...x.leaks.slice(-2),
+                {
+                    word: h.word,
+                    at: Number(id)
+                }
+            ];
+        }
+        for (const n of [changes.revealed].flat()) {
+            const x = s.secrets.find(x => x.id === Number(n) && x.kind === '비밀' && !x.open);
+            if (x) {
+                x.back = false;
+                x.leaks = [
+                    ...x.leaks.filter(y => y.at !== Number(id)).slice(-2),
+                    {
+                        word: '',
+                        told: true,
+                        at: Number(id)
+                    }
+                ];
+            }
+        }
+        apply(s, c, changes, Number(id));
+        if (c.auto && reply.bad)
+            issue(s, '상태 정보가 깨져서 이번 답의 변화를 못 읽었어요', Number(id));
+        else if (c.auto && !reply.found)
+            issue(s, '답에 상태 정보가 없어서 시간과 수치를 그대로 뒀어요', Number(id));
+        let found = null;
+        if (c.auto && c.secretAuto && Array.isArray(changes.secret)) {
+            const v = [...changes.secret];
+            if ([
+                    persona(),
+                    ctx().name1,
+                    'user'
+                ].filter(Boolean).some(n => String(n).toLowerCase() === String(v[0]).toLowerCase()))
+                v[0] = '나';
+            found = addFoundSecret(s, v);
+        }
+        if (prev && dateOf(prev.now) !== dateOf(s.now))
+            remindNow();
+        if (leaks.length)
+            tell('비밀이 샌 것 같아요. 비밀 탭에서 확인해 주세요.');
+        else if (found)
+            tell((found.kind === '둘만' ? '둘만 아는 일을 적어 뒀어요 · ' : '새 비밀을 찾아 넣었어요 · ') + found.owner);
+        s.lastId = Number(id);
+        s.seen = [
+            ...s.seen.slice(-49),
+            token
+        ];
+        day = dateOf(s.now);
+        month = day.slice(0, 7);
+        commit();
+    });
+    for (const event of [
+            'GENERATION_ENDED',
+            'GENERATION_STOPPED'
+        ])
+        on(event, () => {
+            clear();
+            turn = null;
+            decorate(60);
+        });
+    for (const event of [
+            'CHARACTER_MESSAGE_RENDERED',
+            'MESSAGE_SWIPED',
+            'MESSAGE_UPDATED',
+            'MESSAGE_EDITED',
+            'MORE_MESSAGES_LOADED'
+        ])
+        on(event, () => decorate(60));
+    on('APP_READY', load);
+    load();
+    initPanels();
+    selectFeedback();
+    window.addEventListener('resize', notePopup);
+    if ($('send_form'))
+        new ResizeObserver(notePopup).observe($('send_form'));
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && editor && active()) {
+            editor = false;
+            controls();
+        }
+    });
+}
+if (document.readyState === 'loading')
+    document.addEventListener('DOMContentLoaded', setup, { once: true });
+else
+    setup();
+
+function mxStart() {
+    const clean = () => {
+        if (!document.body.classList.contains('sp-live'))
+            return;
+        for (const el of document.querySelectorAll('#toast-container .toast-success')) {
+            if (el.querySelector('.toast-title')?.textContent.trim() === 'Chat Navigator' && /로드됨|loaded\s*\(/i.test(el.querySelector('.toast-message')?.textContent || ''))
+                el.style.setProperty('display', 'none', 'important');
+        }
+    };
+    const obs = new MutationObserver(list => {
+        if (list.some(r => r.target.id === 'toast-container' || [...r.addedNodes].some(n => n.id === 'toast-container')))
+            clean();
+    });
+    obs.observe(document.body, {
+        childList: true,
+        subtree: true
+    });
+    clean();
+    setTimeout(() => obs.disconnect(), 30000);
+    const tidy = () => {
+        for (const el of document.querySelectorAll('#chat>.welcomePanel .chatName:not([data-mx-name])')) {
+            el.dataset.mxName = '1';
+            const parts = el.querySelectorAll('span');
+            if (/\d{4}-\d\d-\d\d@\d+h\d+m\d+s\d+ms$/.test(parts[1]?.textContent.trim() || ''))
+                parts.forEach(n => n.classList.add('mx-stamp'));
+        }
+    };
+    const chat = document.getElementById('chat');
+    if (chat) {
+        new MutationObserver(records => {
+            if (records.some(r => [...r.addedNodes].some(n => n.matches?.('.welcomePanel'))))
+                tidy();
+        }).observe(chat, { childList: true });
+        tidy();
+    }
+}
+mxStart();

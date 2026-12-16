@@ -1,0 +1,12 @@
+{
+  "display_name": "미트볼 X",
+  "version": "0.3.0",
+  "js": "index.js",
+  "css": "style.css",
+  "loading_order": 120,
+  "requires": [],
+  "optional": [],
+  "auto_update": false,
+  "author": "Meatball X",
+  "homePage": ""
+}
