@@ -9,7 +9,7 @@ import {
     skipTo,
     holiday,
     repeatsOn
-} from './time.js?v=045';
+} from './time.js?v=046';
 export {
     dateOf,
     toMin
@@ -348,9 +348,7 @@ export function prompt(s, c, ooc, pass, dice, recent) {
             대화: 'Supply user dialogue only within the requested intent.'
         }[c.imp]);
     if (c.cai)
-        out.push('Latest input is a private note. Begin with <me>only the user’s attempted words and actions in prose</me>. Then write others reacting in close novel prose. Stop before the user reacts again. No forced question.');
-    if (c.translate)
-        out.push('Include ' + (langEn[c.outLang] || c.outLang) + ' translation in ko below, using the same <me> boundary.');
+        out.push('Treat the latest user input as a private note, not final text. Begin the reply with <me>…</me>: rewrite that input as the user character\'s attempted words and actions in fluent prose, in your own wording rather than copied, adding nothing they did not intend. Then write the others reacting in close novel prose. Stop before the user reacts again. No forced question.');
     out.push(...secretLines(s));
     const schema = [];
     if (c.auto) {
@@ -369,8 +367,6 @@ export function prompt(s, c, ooc, pass, dice, recent) {
         schema.push('revealed:[ids of Secrets that came out openly in this reply]');
     if (c.quick && c.choices)
         schema.push('choices:' + c.choices + ' next actions for the user, written in Korean, as [["safe"|"risky"|"costly",text]]');
-    if (c.translate)
-        schema.push('ko:' + (langEn[c.outLang] || c.outLang) + ' story');
     if (schema.length)
         out.push('Finish with one hidden comment, <!--PETAL ⟨valid JSON object⟩-->. Only changed keys. No recap. ' + schema.join('; '));
     return out.filter(Boolean).join('\n');

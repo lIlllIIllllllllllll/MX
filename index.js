@@ -32,7 +32,7 @@ import {
     isUser,
     langEn,
     stripPetal
-} from './core.js?v=045';
+} from './core.js?v=046';
 import {
     DAY,
     clockOf as fmt,
@@ -45,7 +45,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=045';
+} from './time.js?v=046';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -1461,7 +1461,7 @@ function transSettings() {
     return box('<h3>번역</h3>' + select('번역 방식', 'engine', engines.includes(c.engine) ? c.engine : '무료 번역', engines) + sub + select('입력 →', 'inLang', c.inLang, languages) + select('답변 →', 'outLang', c.outLang, languages) + select('입력 처리', 'replaceMode', c.replaceMode, [
         '미리보기',
         '바로 교체'
-    ]) + toggle('교체 전 비용 확인', 'warnTr', c.warnTr) + toggle('답변 번역 버튼', 'manualTr', c.manualTr) + toggle('본편 답에 번역 포함', 'translate', c.translate) + toggle('번역 먼저 보기', 'trFirst', c.trFirst) + input('이름·용어 지침', 'c.gloss', c.gloss) + '<small>‘본편 답에 번역 포함’은 따로 부르지 않는 대신 답이 길어져요.</small>' + b('undoTr', '입력 원문 복원'));
+    ]) + toggle('교체 전 비용 확인', 'warnTr', c.warnTr) + toggle('답변 번역 버튼', 'manualTr', c.manualTr) + toggle('답이 끝나면 자동 번역', 'translate', c.translate) + toggle('번역 먼저 보기', 'trFirst', c.trFirst) + input('이름·용어 지침', 'c.gloss', c.gloss) + '<small>‘자동 번역’은 본편 답을 다 받은 뒤 위의 번역 방식으로 따로 번역해요. 무료 번역이면 비용이 없어요.</small>' + b('undoTr', '입력 원문 복원'));
 }
 
 async function convertText(text, lang) {
@@ -1556,6 +1556,44 @@ async function translateInput() {
     }
 }
 const translations = new Map();
+const hashText = x => String(Array.from(String(x || '')).reduce((n, ch) => Math.imul(n ^ ch.charCodeAt(0), 16777619), -2128831035));
+// 답 끝난 뒤 따로 번역한 글 (메시지에 저장, 스와이프마다 따로)
+const storedTr = m => {
+    const x = m?.extra?.mx_tr, body = parse(m?.mes).body;
+    return x && x.h === hashText(body) && x.lang === c.outLang ? x.text : '';
+};
+const autoTr = new Set();
+async function translateReply(id) {
+    const m = ctx().chat?.[id];
+    if (!m || m.is_user || m.is_system || !c.translate || !c.enabled || legacy())
+        return;
+    const r = parse(m.mes);
+    if (r.data.ko || storedTr(m) || !r.body.trim())
+        return;
+    const job = activeChat + '/' + id + '/' + hashText(r.body);
+    if (autoTr.has(job))
+        return;
+    autoTr.add(job);
+    try {
+        const out = r.parts && c.cai ? '<me>' + await convertText(r.parts[1], c.outLang) + '</me>\n' + await convertText(r.parts[2], c.outLang) : await convertText(r.body, c.outLang);
+        if (!out?.trim() || job.split('/')[0] !== idOf() || ctx().chat?.[id] !== m || parse(m.mes).body !== r.body)
+            return;
+        m.extra = {
+            ...m.extra,
+            mx_tr: {
+                h: hashText(r.body),
+                lang: c.outLang,
+                text: cut(out.trim(), 20000)
+            }
+        };
+        (ctx().saveChatDebounced || ctx().saveChat)?.();
+        decorate(30);
+    } catch {
+        tell('자동 번역을 못 했어요. 번역 연결을 확인해 주세요.');
+    } finally {
+        autoTr.delete(job);
+    }
+}
 
 function addTranslateButton(box, raw) {
     const btn = document.createElement('button');
@@ -2297,7 +2335,7 @@ function undraw(box) {
 }
 
 function drawMessage(box, m, seen) {
-    const el = box.querySelector('.mes_text'), {data, parts, body} = parse(m.mes), translated = cut(data.ko, 20000), split = c.cai && parts, d = drawn.get(box);
+    const el = box.querySelector('.mes_text'), {data, parts, body} = parse(m.mes), translated = cut(data.ko || storedTr(m), 20000), split = c.cai && parts, d = drawn.get(box);
     if (split || translated || c.hide && seen) {
         // 입력 접기만 할 때는 원래 답(실리태번이 꾸민 글)을 그대로 두고 버튼만 붙인다
         const own = !!(split || translated);
@@ -2379,7 +2417,7 @@ function drawMessage(box, m, seen) {
             d.panel = panel;
         }
     }
-    if (c.manualTr && !data.ko)
+    if (c.manualTr && !translated)
         addTranslateButton(box, m);
 }
 
@@ -2397,7 +2435,7 @@ function decorateNow() {
             undraw(box);
             continue;
         }
-        const d = drawn.get(box), key = look + '|' + (c.hide && seen.has(id));
+        const d = drawn.get(box), key = look + '|' + (c.hide && seen.has(id)) + '|' + (storedTr(m) ? 1 : 0);
         if (d && d.mes === m.mes && d.key === key && (!d.panel || d.panel.isConnected) && (!d.hidden || d.hidden === box.previousElementSibling))
             continue;
         undraw(box);
@@ -2470,13 +2508,21 @@ function setup() {
         };
         ctx().setExtensionPrompt(key, hint(), 1, 1, false, 0);
     });
-    on('MESSAGE_RECEIVED', (id, type) => {
-        if (!turn || turn.done || turn.ooc || turn.id !== idOf() || !active() || type === 'first_message')
+    // 답을 읽어 수치에 반영한다. 생성 흐름을 놓쳤어도(다른 확장의 조용한 생성 등) 답에 상태 블록이 있으면 읽는다.
+    const take = (id, type) => {
+        id = Number(id);
+        if (!active() || !s.start || type === 'first_message' || !Number.isInteger(id))
+            return;
+        const ours = turn && !turn.done && turn.id === idOf();
+        if (ours && turn.ooc)
             return;
         const m = ctx().chat?.[id];
         if (!m || m.is_user || m.is_system)
             return;
-        turn.done = true;
+        if (!ours && !parse(m.mes).found)
+            return;
+        if (ours)
+            turn.done = true;
         dice = 0;
         const hash = Array.from(m.mes || '').reduce((n, x) => Math.imul(n ^ x.charCodeAt(0), 16777619), -2128831035);
         const token = id + '/' + hash;
@@ -2546,6 +2592,8 @@ function setup() {
             issue(s, '상태 정보가 깨져서 이번 답의 변화를 못 읽었어요', Number(id));
         else if (c.auto && !reply.found)
             issue(s, '답에 상태 정보가 없어서 시간과 수치를 그대로 뒀어요', Number(id));
+        if (c.cai && !reply.parts && ctx().chat[Number(id) - 1]?.is_user)
+            issue(s, 'CAI형인데 답 앞에 내 몫 문장이 없어서 입력을 그대로 뒀어요', Number(id));
         let found = null;
         if (c.auto && c.secretAuto && Array.isArray(changes.secret)) {
             const v = [...changes.secret];
@@ -2568,15 +2616,34 @@ function setup() {
         day = dateOf(s.now);
         month = day.slice(0, 7);
         commit();
+    };
+    // 놓친 마지막 답이 있으면(아직 안 읽은 새 답) 한 번 읽는다
+    const catchUp = () => {
+        if (!active() || !s.start)
+            return;
+        const chat = ctx().chat || [], id = chat.findLastIndex(x => !x.is_user && !x.is_system);
+        if (id < 0 || id <= (s.lastId ?? -1) || !parse(chat[id].mes).found)
+            return;
+        turn = null;
+        take(id, 'normal');
+    };
+    on('MESSAGE_RECEIVED', (id, type) => {
+        take(id, type);
+        if (type !== 'impersonate')
+            translateReply(Number(id));
     });
+    on('CHAT_CHANGED', () => setTimeout(catchUp, 300));
     for (const event of [
             'GENERATION_ENDED',
             'GENERATION_STOPPED'
         ])
         on(event, () => {
+            const wasOoc = turn?.ooc;
             clear();
             turn = null;
             decorate(60);
+            if (!wasOoc)
+                setTimeout(catchUp, 300);
         });
     for (const event of [
             'CHARACTER_MESSAGE_RENDERED',
