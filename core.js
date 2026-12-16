@@ -9,7 +9,7 @@ import {
     skipTo,
     holiday,
     repeatsOn
-} from './time.js?v=0417';
+} from './time.js?v=0418';
 export {
     dateOf,
     toMin
@@ -286,7 +286,7 @@ function stateLines(s, c, recent) {
         const n = Math.round((toMin(d) - toMin(now)) / DAY);
         return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : n > 0 ? 'in ' + n + ' days' : -n + ' days ago';
     };
-    const money = c.money ? 'User money: ' + s.cash + ' ' + c.unit + (c.unit !== '원' && c.rate > 0 ? ' (1 ' + c.unit + ' ≈ ' + c.rate + ' KRW)' : '') : '';
+    const money = c.money ? 'User money: ' + s.cash + ' ' + (c.unit === '원' ? 'KRW' : c.unit) + (c.unit !== '원' && c.rate > 0 ? ' (1 ' + c.unit + ' ≈ ' + c.rate + ' KRW)' : '') : '';
     const bag = c.money && s.bag.length ? 'Bag: ' + s.bag.join(', ') : '';
     const plans = c.plan ? s.events.filter(e => Math.abs(toMin(e.date) - toMin(now)) <= 3 * DAY).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6).map(e => e.title + ' (' + [when(e.date), partEn[e.part]].filter(Boolean).join(', ') + ')') : [];
     const route = (s.route || '').split(/→|->|,/).map(x => x.trim()).filter(Boolean);
@@ -320,7 +320,7 @@ function stateLines(s, c, recent) {
             p.body ? 'body: ' + p.body : '',
             c.stats ? [hp + ' ' + p.hp, ...c.extra.map(x => x.n + ' ' + (p.ex?.[x.n] ?? 50))].join(', ') : '',
             c.moods ? md + ' ' + moodOf(p, s.now) + (feel.length ? ' (' + [...new Set(feel)].join(', ') + ')' : '') : '',
-            i && c.relations ? [p.stage && 'relationship: ' + p.stage, 'like/trust toward user ' + p.like + '/' + p.trust, 'user\'s like/trust toward them ' + p.mine + '/' + p.faith].filter(Boolean).join(', ') : ''
+            i && c.relations ? [p.stage && 'relationship: ' + p.stage, 'likes/trusts user ' + p.like + '/' + p.trust, 'user likes/trusts them ' + p.mine + '/' + p.faith].filter(Boolean).join(', ') : ''
         ].filter(Boolean);
         if (bits.length)
             out.push((i ? s.names[i - 1] : 'User') + ': ' + bits.join('; '));
@@ -357,9 +357,9 @@ export function prompt(s, c, ooc, pass, dice, recent) {
         ...notes
     ];
     if (c.literary)
-        out.push('Continue as close third-person novel prose' + (lang ? '' : ' in Korean') + '. Pick up from the lingering last line or an unfinished movement. The other side also wants something right now and hides something. Let words and actions slightly disagree, and slip in brief inner thoughts in that character\'s own voice. Match speech style and forms of address to the relationship and the last exchange. Do not name an emotion and then repeat it through gesture. Do not echo the user\'s lines or explain what the scene means. One concrete moment where the relationship or situation shifts is enough for one reply. Unless told otherwise, leave the user\'s lines and choices unwritten. Stop where the user can react; no need to end on a question.');
+        out.push('Write close third-person novel prose' + (lang ? '' : ' in Korean') + ', picking up from the last line or movement. The other side wants something now and hides something; let words and actions slightly disagree, with brief inner thoughts in their own voice. Fit speech and address to the relationship. Do not name an emotion and then act it out, echo the user, or explain the scene. One concrete shift per reply. Leave the user\'s lines and choices unwritten unless told. Stop where the user can react; no forced question.');
     if (c.attempt)
-        out.push('Treat user actions as attempts. Weigh feasibility, consent, relative ability, relationship and facts. Characters can refuse. Do not force success or failure.' + (dice ? ' D20 ' + dice + ' vs ' + c.level + ' as a factor.' : ''));
+        out.push('User actions are attempts: weigh feasibility, consent, ability, relationship and facts. Characters may refuse; no forced success or failure.' + (dice ? ' D20 ' + dice + ' vs ' + c.level + ' as a factor.' : ''));
     if (!c.cai && c.imp !== '기존')
         out.push({
             없음: 'Never write user actions, words or thoughts.',
@@ -368,31 +368,31 @@ export function prompt(s, c, ooc, pass, dice, recent) {
             대화: 'Supply user dialogue only within the requested intent.'
         }[c.imp]);
     if (c.cai)
-        out.push('Treat the latest user input as a private note, not final text. Begin the reply with <me>…</me>: rewrite that input as the user character\'s attempted words and actions in fluent prose, in your own wording rather than copied, adding nothing they did not intend. Then write the others reacting in close novel prose. Stop before the user reacts again. No forced question.');
+        out.push('The latest user input is a private note, not final text. Begin with <me>…</me>: rewrite it as the user character\'s attempted words and actions in fluent prose, in your own wording, adding nothing they did not intend. Then write the others reacting in close novel prose. Stop before the user reacts again. No forced question.');
     if (c.translate && c.trWhen === '답과 함께')
         out.push('Include ' + (langEn[c.outLang] || c.outLang) + ' translation in ko below' + (c.cai ? ', using the same <me> boundary' : '') + '.');
     out.push(...secretLines(s));
     const schema = [];
     if (c.auto) {
-        schema.push('minutes:elapsed in this reply (not plans/flashbacks)' + (c.step ? '' : ', or jump:[days later,"HH:MM"] when the scene itself skips ahead') + ',place,weather');
+        schema.push('minutes:elapsed in this reply (not plans/flashbacks)' + (c.step ? '' : ' or jump:[days later,"HH:MM"] if the scene skips ahead') + ',place,weather');
         if (c.plan)
-            schema.push('event:[day as the story says it (tomorrow, in 3 days, next Friday, 12-25...),AM/PM/any,title in Korean] for any plan even if vague (several: [[...],[...]]),promise:pledge with no day (Korean),kept:[promises above that were just kept or dropped]');
+            schema.push('event:[day as said (tomorrow, in 3 days, next Fri, 12-25…),AM/PM/any,Korean title] for any plan, even vague (several: [[…],[…]]),promise:Korean pledge with no day,kept:[listed promises just kept or dropped]');
         if (c.money)
-            schema.push('cash:signed change,item:[name in Korean,quantity change] (several: [[...],[...]])');
+            schema.push('cash:signed change,item:[Korean name,qty change] (several: [[…],[…]])');
         if (c.music)
-            schema.push('song:title only if fitting');
-        schema.push('people:[{name ("user" for the user character),wear,body:physical condition if changed' + (c.art ? ',feel:English expression label' : '') + (c.thought ? ',thought:occasional short private thought in Korean, only for characters present in this reply, never for user' : '') + (c.stats ? ',hp (signed change)' + (c.extra.length ? ',ex:{' + c.extra.map(x => '"' + x.n + '"').join(',') + ': signed changes}' : '') : '') + (c.relations ? ',like,trust (toward user),mine,faith (user toward them), all small signed changes,why:short reason in Korean,stage:relationship in Korean words' : '') + (c.moods ? ',effect:[emotion word in Korean,cause in Korean,minutes,mood points -20..20] for a feeling this reply causes' : '') + '}]');
+            schema.push('song:title if fitting');
+        schema.push('people:[{name ("user" = user character),wear,body:condition if changed' + (c.art ? ',feel:English expression label' : '') + (c.thought ? ',thought:occasional short Korean private thought, present non-user characters only' : '') + (c.stats ? ',hp' + (c.extra.length ? ',ex:{' + c.extra.map(x => '"' + x.n + '"').join(',') + '}' : '') : '') + (c.relations ? ',like,trust (toward user),mine,faith (user toward them) as small changes,why:short Korean reason,stage:Korean relationship word' : '') + (c.moods ? ',effect:[Korean emotion,Korean cause,minutes,mood -20..20] for a feeling this reply causes' : '') + '}]; numbers are signed changes');
     }
     if (c.auto && c.secretAuto)
-        schema.push('secret:[keeper name ("user" for the user character; "user+Name" for something only those two share),the secret in one Korean sentence,[2-4 distinctive words that would give it away]] only when this reply newly establishes something a character deliberately hides or only two people share; rare, never one already listed');
+        schema.push('secret:[keeper ("user"; "user+Name" if only those two share it),one Korean sentence,[2-4 giveaway words]] only when this reply newly establishes something deliberately hidden or shared by two; rare, never one listed');
     if (c.auto && s.secrets.some(x => x.kind === '비밀' && !x.open))
-        schema.push('revealed:[ids of Secrets that came out openly in this reply]');
+        schema.push('revealed:[ids of Secrets openly revealed in this reply]');
     if (c.quick && c.choices)
-        schema.push('choices:' + c.choices + ' next actions for the user, written in Korean, as [["safe"|"risky"|"costly",text]]');
+        schema.push('choices:' + c.choices + ' Korean next actions for the user as [["safe"|"risky"|"costly",text]]');
     if (c.translate && c.trWhen === '답과 함께')
         schema.push('ko:' + (langEn[c.outLang] || c.outLang) + ' story');
     if (schema.length)
-        out.push('Finish with one hidden comment, <!--PETAL ⟨valid JSON object⟩-->. Only changed keys. No recap. ' + schema.join('; '));
+        out.push('End with one hidden <!--PETAL {valid JSON}-->, changed keys only, no recap: ' + schema.join('; '));
     return out.filter(Boolean).join('\n');
 }
 // 비밀 : 내용은 본편에 보내되 누가 아는지, 어디까지 티 내는지, 추궁받으면 어떻게 하는지를 함께 적는다
@@ -516,11 +516,11 @@ export function secretLines(s) {
             continue;
         }
         if (x.kind === '둘만') {
-            out.push('Shared only between the user character and ' + x.owner + ': ' + x.text + '. Those two may allude to it when alone or by a glance; nobody else knows it happened.');
+            out.push('Shared only by the user character and ' + x.owner + ': ' + x.text + '. They may allude to it alone or by a glance; nobody else knows.');
             continue;
         }
         if (x.kind !== '비밀') {
-            out.push('Private ' + (kindEn[x.kind] || 'wish') + ' of ' + who(x.owner) + ': ' + x.text + '. It may quietly drive choices, but nobody states it, and others do not know it until ' + until + '.');
+            out.push('Private ' + (kindEn[x.kind] || 'wish') + ' of ' + who(x.owner) + ': ' + x.text + '. It may quietly drive choices; unstated and unknown to others until ' + until + '.');
             continue;
         }
         guarded = true;
@@ -538,7 +538,7 @@ export function secretLines(s) {
         ].filter(Boolean).join('. ') + '.');
     }
     if (guarded)
-        out.push('Secrets rule: use them to shape behaviour, not as topics. Unaware characters never suspect, guess or react as if they knew. Narration does not state, foreshadow or point at them. If pressed, the keeper deflects in their own manner (half-answer, joke, change of subject) and confirms nothing. Most replies do not touch them at all.');
+        out.push('Secrets shape behaviour, not topics. Unaware characters never suspect or act as if they knew; narration never states or hints at them. If pressed, the keeper deflects in their own way (half-answer, joke, new subject) and confirms nothing. Most replies leave them alone.');
     return out;
 }
 const flat = t => String(t ?? '').toLowerCase().replace(/[\s"'“”‘’「」『』.,!?…~()[\]*_-]/g, '');
