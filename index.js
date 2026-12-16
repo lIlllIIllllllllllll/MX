@@ -32,7 +32,7 @@ import {
     isUser,
     langEn,
     stripPetal
-} from './core.js?v=042';
+} from './core.js?v=043';
 import {
     DAY,
     clockOf as fmt,
@@ -45,7 +45,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=042';
+} from './time.js?v=043';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -57,6 +57,7 @@ const element = (id, tag = 'div') => {
     const n = document.createElement(tag);
     n.id = id;
     n.className = 'sp-ui';
+    n.dataset.mx = '1';
     return n;
 };
 const box = html => '<section>' + html + '</section>';
@@ -77,7 +78,53 @@ const tabs = [
     '설정'
 ];
 const idOf = () => String(ctx().getCurrentChatId?.() || ctx().chatId || '');
-const legacy = () => !!(globalThis.mflTalkCard || globalThis.mb4KeepRecordsHome);
+let twin = '';
+const legacy = () => !!(twin || globalThis.mflTalkCard || globalThis.mb4KeepRecordsHome);
+const myDir = decodeURIComponent((import.meta.url.match(/third-party\/([^/?#]+)\//) || [])[1] || '');
+const newer = (a, b) => {
+    const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+    for (let i = 0; i < 3; i++)
+        if ((x[i] || 0) !== (y[i] || 0))
+            return (x[i] || 0) > (y[i] || 0);
+    return false;
+};
+
+// 같은 확장이 다른 폴더에도 켜져 있으면 하나만 남겨요.
+async function checkTwins() {
+    if (twin || document.querySelectorAll('#sp-root').length < 2)
+        return;
+    let mine = '';
+    try {
+        mine = (await (await fetch(new URL('manifest.json', import.meta.url), { cache: 'no-store' })).json()).version;
+    } catch {
+        return;
+    }
+    const seen = new Set();
+    for (const el of document.querySelectorAll('script[src*="third-party/"]')) {
+        const name = decodeURIComponent((el.getAttribute('src').match(/third-party\/([^/?#]+)\//) || [])[1] || '');
+        if (!name || name === myDir || seen.has(name))
+            continue;
+        seen.add(name);
+        let m;
+        try {
+            m = await (await fetch('/scripts/extensions/third-party/' + encodeURIComponent(name) + '/manifest.json', { cache: 'no-store' })).json();
+        } catch {
+            continue;
+        }
+        if (m?.display_name !== '미트볼 X')
+            continue;
+        if (newer(m.version, mine) || m.version === mine && name < myDir) {
+            twin = name;
+            render();
+            return;
+        }
+        if (!confirm('미트볼 X가 두 폴더에서 같이 켜져 있어서 버튼이 두 번 떠요.\n예전 것(' + name + ', ' + (m.version || '?') + ')을 끄고 새로고침할까요? 파일은 그대로 남아요.'))
+            continue;
+        const ext = await import('/scripts/extensions.js');
+        await ext.disableExtension('third-party/' + name);
+        return;
+    }
+}
 const active = () => c.enabled && !legacy() && !!activeChat && idOf() === activeChat;
 
 function persist() {
@@ -1039,7 +1086,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    const msg = conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
+    const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
     handle.hidden = on && !shut;
@@ -2379,6 +2426,7 @@ function setup() {
         return;
     started = true;
     document.body.append(root, handle, pop);
+    setTimeout(checkTwins, 2500);
     ($('extensions_settings2') || $('extensions_settings'))?.append(gear);
     for (const node of [
             root,
