@@ -4138,3 +4138,159 @@ body #sp-root .sp-portraits .sp-fallback img.mx-con {
     box-shadow: none;
     cursor: default;
 }
+
+/* ── 0.4.32 속마음 말풍선 · 무드렛 ── */
+body #sp-root .sp-stage .sp-think {
+    top: 17%;
+    right: 7%;
+    max-width: 62%;
+    padding: 9px 13px 10px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #4a3640;
+    background: #fffdfb;
+    border: 2px solid #f1b9c9;
+    box-shadow: 0 3px 0 #f6d5de, 0 6px 14px #b0607a26;
+    border-radius: 18px 18px 18px 6px;
+    animation: mxThink 8s cubic-bezier(.3,1.4,.5,1) both;
+}
+body #sp-root .sp-stage .sp-think.mx-again {
+    animation: mxThink 8s cubic-bezier(.3,1.4,.5,1) both;
+    animation-name: mxThink2;
+}
+/* 꼬리 : 생각 방울 두 개 */
+body #sp-root .sp-stage .sp-think:after {
+    left: 14px;
+    bottom: -11px;
+    width: 9px;
+    height: 9px;
+    transform: none;
+    border: 2px solid #f1b9c9;
+    border-radius: 50%;
+    background: #fffdfb;
+    box-shadow: -7px 8px 0 -3px #fffdfb, -7px 8px 0 -1px #f1b9c9;
+}
+/* 반짝이 */
+body #sp-root .sp-stage .sp-think:before {
+    content: '✦';
+    position: absolute;
+    top: -9px;
+    right: -6px;
+    font-size: 13px;
+    color: #f39ab6;
+    text-shadow: -14px -2px 0 #ffd27a;
+    transform: rotate(12deg);
+}
+@keyframes mxThink {
+    0% { opacity: 0; transform: scale(.6) translateY(8px); }
+    6%, 88% { opacity: 1; transform: none; }
+    100% { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes mxThink2 {
+    0% { opacity: 0; transform: scale(.6) translateY(8px); }
+    6%, 88% { opacity: 1; transform: none; }
+    100% { opacity: 0; transform: translateY(-4px); }
+}
+
+/* 무드렛 : 작은 네모 얼굴 + 기분 이름 */
+body #sp-root .sp-stage .sp-mood.mx-moods {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    overflow: visible;
+}
+body #sp-root .mx-tile {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--tile) 70%, #fff), var(--tile));
+    border: 2px solid #fff;
+    box-shadow: 0 2px 0 color-mix(in srgb, var(--tile) 60%, #4a3640), 0 3px 8px #4a364022;
+}
+body #sp-root .mx-tile svg {
+    width: 21px;
+    height: 21px;
+}
+body #sp-root .sp-stage .mx-moodlet {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: auto;
+    height: auto;
+    padding: 3px 10px 3px 3px;
+    border-radius: 13px;
+    background: #fffdfbe6;
+    border: 1.5px solid #fff;
+    box-shadow: 0 2px 8px #4a36401f;
+    color: #4a3640;
+    font-size: 13px;
+    text-shadow: none;
+    cursor: pointer;
+    transition: transform .2s cubic-bezier(.3,1.6,.5,1);
+}
+body #sp-root .sp-stage .mx-moodlet:hover {
+    transform: translateY(-2px);
+}
+body #sp-root .sp-stage .mx-moodlet b {
+    font-weight: 700;
+    letter-spacing: 0;
+}
+body #sp-root .sp-stage .mx-moodlet small {
+    font-size: 11px;
+    font-weight: 700;
+    color: #b0607a;
+}
+body #sp-root .sp-stage .mx-minis {
+    display: flex;
+    gap: 4px;
+    grid-template-rows: none;
+}
+body #sp-root .sp-stage .mx-minis button {
+    width: auto;
+    height: auto;
+    padding: 0;
+    background: none;
+    border: 0;
+    font-size: 11px;
+}
+body #sp-root .sp-stage .mx-minis .mx-tile {
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+}
+body #sp-root .sp-stage .mx-minis .mx-tile svg {
+    width: 16px;
+    height: 16px;
+}
+body #sp-root .sp-stage .mx-minis>button:not(.mx-mini) {
+    padding: 2px 6px;
+    border-radius: 8px;
+    background: #fffdfbcc;
+    color: #4a3640;
+}
+
+/* 무드렛 설명 · 속마음 없을 때 안내 : 작은 카드 */
+body #sp-root #sp-info {
+    left: 8%;
+    top: auto;
+    bottom: 64px;
+    width: auto;
+    max-width: 84%;
+    padding: 10px 13px;
+    color: #4a3640;
+    background: #fffdfbf2;
+    border: 2px solid #f1b9c9;
+    border-radius: 14px;
+    box-shadow: 0 6px 16px #4a364026;
+    font-size: 12.5px;
+    line-height: 1.55;
+}
+body #sp-root #sp-info::first-line {
+    font-weight: 700;
+    font-size: 14px;
+    color: #b0607a;
+}

@@ -34,7 +34,7 @@ import {
     stripPetal,
     logCash,
     petalBlocks
-} from './core.js?v=0431';
+} from './core.js?v=0432';
 import {
     DAY,
     clockOf as fmt,
@@ -47,7 +47,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0431';
+} from './time.js?v=0432';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -523,14 +523,32 @@ function moods(p) {
     list.sort((a, b) => sum.get(b.name) - sum.get(a.name));
     let n = list[0]?.name || '평온', count = sum.get(n) || 0;
     const pts = list.reduce((a, x) => a + (Number(x.pts) || 0), 0);
-    const tone = /화|격노|분노|짜증/.test(n) ? '#e97767' : /피곤|슬픔|피로|불안|우울|외로/.test(n) ? '#989ad4' : /기쁨|행복|긴장/.test(n) ? '#f1bb61' : /설렘|사랑|수줍/.test(n) ? '#f685ae' : pts < 0 ? '#989ad4' : pts > 0 ? '#f1bb61' : '#87bca6';
-    const icons = list.map((x, i) => b('mood:' + i, /피로|피곤/.test(x.name) ? '🥱' : /화|격노/.test(x.name) ? '💢' : /설렘|사랑/.test(x.name) ? '💗' : /긴장/.test(x.name) ? '😳' : '🌱', false, x.name + (x.pts ? ' ' + (x.pts > 0 ? '+' : '') + x.pts : '') + (x.reason ? ' · ' + x.reason : '') + ' · ' + left(x.until - s.now)));
+    const kind = moodKind(n), tone = kind === 'calm' ? (pts < 0 ? MOOD.sad[0] : pts > 0 ? MOOD.happy[0] : MOOD.calm[0]) : MOOD[kind][0];
+    const tip = x => x.name + (x.pts ? ' ' + (x.pts > 0 ? '+' : '') + x.pts : '') + '\n' + (x.reason || '이유 없음') + '\n' + left(x.until - s.now) + ' 남음';
+    const top = list.find(x => x.name === n);
+    const main = '<button class=mx-moodlet data-act="mood" title="' + esc(top ? tip(top) : '평온\n특별한 감정 없이 편안해요') + '">' + moodTile(n) + '<b>' + esc((count >= 2 ? '아주 ' : '') + n) + '</b>' + (top?.pts ? '<small>' + (top.pts > 0 ? '+' : '') + top.pts + '</small>' : '') + '</button>';
+    const rest = list.filter(x => x !== top), mini = rest.slice(0, more ? 6 : 2).map(x => '<button class=mx-mini data-act="mood" title="' + esc(tip(x)) + '">' + moodTile(x.name) + '</button>').join('');
     return {
         tone,
         count,
-        html: '<div class="sp-mood"><strong>' + esc((count >= 2 ? '아주 ' : '') + n) + '</strong><div>' + icons.slice(0, 2).join('') + '</div>' + (more ? '<div>' + icons.slice(2).join('') + '</div>' : '') + (list.length > 2 ? b('more', more ? '‹' : '+' + (list.length - 2)) : '') + '</div>'
+        html: '<div class="sp-mood mx-moods">' + main + (rest.length ? '<div class=mx-minis>' + mini + (rest.length > 2 ? b('more', more ? '‹' : '+' + (rest.length - 2)) : '') + '</div>' : '') + '</div>'
     };
 }
+// 기분 아이콘 : 이름으로 갈래를 정해 작은 네모 얼굴을 그린다 (AI를 더 부르지 않는다)
+const MOOD = {
+    happy: ['#f6c25f', '<path d="M7 10.5q1.5-2 3 0M14 10.5q1.5-2 3 0"/><path d="M7.5 14q4.5 4.6 9 0"/>'],
+    love: ['#f58bb0', '<path d="M12 18.4s-6-3.5-6-7.7a3 3 0 0 1 6-1.4a3 3 0 0 1 6 1.4c0 4.2-6 7.7-6 7.7z" fill="#fff" stroke="none"/>'],
+    sad: ['#93a6e3', '<circle cx="8.5" cy="10.5" r="1.1" fill="#4a3640" stroke="none"/><circle cx="15.5" cy="10.5" r="1.1" fill="#4a3640" stroke="none"/><path d="M9 16.8q3-2.6 6 0"/><path d="M16.6 12.6q-1.1 1.7 0 2.5q1.1-.8 0-2.5z" fill="#fff" stroke="none"/>'],
+    angry: ['#ec7b6c', '<path d="M7 8.6l3 1.4M17 8.6l-3 1.4"/><circle cx="8.7" cy="11.6" r="1" fill="#4a3640" stroke="none"/><circle cx="15.3" cy="11.6" r="1" fill="#4a3640" stroke="none"/><path d="M9 16.4q3-2 6 0"/>'],
+    tired: ['#b4a3d6', '<path d="M7 11q1.5 1.1 3 0M14 11q1.5 1.1 3 0"/><ellipse cx="12" cy="15.6" rx="1.4" ry="1.7"/><path d="M17 5h2.4l-2.4 2.6h2.4" stroke-width="1.2"/>'],
+    nervous: ['#f2a679', '<circle cx="8.7" cy="10.6" r="1.1" fill="#4a3640" stroke="none"/><circle cx="15.3" cy="10.6" r="1.1" fill="#4a3640" stroke="none"/><path d="M8.5 15.6q1-1 1.8 0t1.8 0t1.8 0t1.8 0"/><circle cx="6.6" cy="13.4" r="1.3" fill="#fff" stroke="none" opacity=".7"/><circle cx="17.4" cy="13.4" r="1.3" fill="#fff" stroke="none" opacity=".7"/>'],
+    calm: ['#8cc4a8', '<path d="M7 11h3M14 11h3"/><path d="M9.5 14.8q2.5 1.7 5 0"/>']
+};
+const moodKind = n => /화|격노|분노|짜증|억울|질투/.test(n) ? 'angry' : /슬픔|우울|외로|서운|눈물|상처/.test(n) ? 'sad' : /피곤|피로|졸|지침/.test(n) ? 'tired' : /불안|긴장|초조|당황|걱정|두려/.test(n) ? 'nervous' : /설렘|사랑|수줍|두근|애정|그리움/.test(n) ? 'love' : /기쁨|행복|신남|즐거|만족|뿌듯|안도/.test(n) ? 'happy' : 'calm';
+const moodTile = n => {
+    const [bg, face] = MOOD[moodKind(n)];
+    return '<i class=mx-tile style="--tile:' + bg + '"><svg viewBox="0 0 24 24" fill="none" stroke="#4a3640" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + face + '</svg></i>';
+};
 let serial = 0;
 const sprites = new Map();
 
@@ -1945,8 +1963,18 @@ async function act(e) {
         return info('');
     if (a === 'stage' || a === 'mood')
         return info(el.title);
-    if (a === 'thought')
-        return info(person < 0 ? '속마음은 등장인물만 보여요.' : current().thought || '아직 속마음이 없어요.');
+    if (a === 'thought') {
+        // 속마음 말풍선이 있으면 그 말풍선을 다시 띄운다 (같은 말을 상자로 한 번 더 띄우지 않는다)
+        const bubble = root.querySelector('.sp-think');
+        if (bubble) {
+            info('');
+            bubble.classList.remove('mx-again');
+            void bubble.offsetWidth;
+            bubble.classList.add('mx-again');
+            return;
+        }
+        return info(person < 0 ? '속마음은 등장인물만 보여요.' : '아직 속마음이 없어요.');
+    }
     if (a === 'rel') {
         const n = person < 0 ? Math.max(s.last || 0, 0) : person, p = s.persons[n];
         if (!p)
