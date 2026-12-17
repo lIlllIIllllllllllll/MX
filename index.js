@@ -32,10 +32,10 @@ import {
     isUser,
     langEn,
     stripPetal,
-    logCash
+    logCash,
+    petalBlocks
 } from './core.js?v=0429';
 import {
-    petalBlocks,
     DAY,
     clockOf as fmt,
     parseWhen,
