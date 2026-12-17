@@ -4155,3 +4155,15 @@ body #sp-pop .mx-chip.on button:not(:has(.mx-i)):before {
 body #sp-pop .mx-fhead label {
     flex: 1;
 }
+body #sp-root .sp-stage .sp-fallback:has(.mx-con) {
+    width: 118px;
+    height: 118px;
+    font-size: 0;
+}
+body #sp-root .sp-fallback .mx-con {
+    width: 100%;
+    height: 100%;
+}
+body #sp-pop .mx-fhead label {
+    justify-content: flex-start;
+}
