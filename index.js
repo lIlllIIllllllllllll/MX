@@ -33,7 +33,7 @@ import {
     langEn,
     stripPetal,
     logCash
-} from './core.js?v=0427';
+} from './core.js?v=0428';
 import {
     DAY,
     clockOf as fmt,
@@ -46,7 +46,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0427';
+} from './time.js?v=0428';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -68,7 +68,7 @@ const select = (title, k, v, options) => '<label>' + esc(title) + '<select data-
 const input = (title, k, v, type = 'text') => '<label>' + esc(title) + '<input data-val="' + k + '" type="' + type + '" value="' + esc(v) + '"></label>';
 const toggle = (title, k, on) => '<label>' + esc(title) + '<input type=checkbox data-check="' + k + '" ' + (on ? 'checked' : '') + '></label>';
 const tell = notifyMX;
-let c, s, tab = '인물', person = 0, fold = false, ooc = false, pass = false, dice = 0, more = false, editor = false, month, day, turn = null, prev = null, note = '', activeChat = '', busy = false, started = false, nowTimer = 0;
+let c, s, tab = '인물', person = 0, fold = false, ooc = false, pass = false, dice = 0, more = false, editor = false, month, day, turn = null, prev = null, note = '', activeChat = '', busy = false, started = false, nowTimer = 0, typedNow = true;
 const root = element('sp-root', 'aside'), bar = element('sp-bar'), handle = element('sp-handle'), buttons = element('sp-buttons'), gear = element('sp-pref'), translator = element('sp-tr'), pop = element('sp-pop');
 pop.hidden = true;
 const tabs = [
@@ -848,7 +848,8 @@ function pageTop() {
         '번역': '번역 설정',
         '에셋': '에셋 관리',
         '전달': 'AI 전달 내용',
-        '시작': '시작 설정'
+        '시작': '시작 설정',
+        '보기': '글자 · 크기'
     }[tab] || tab;
     return '<header class=mx-top>' + ib('인물', 'back', '상태창으로') + '<h2>' + esc(title) + '</h2>' + (tab === 'edit' ? '' : '<small>' + esc(name()) + '</small>') + '</header>';
 }
@@ -1035,19 +1036,21 @@ function page() {
         return secretPage();
     case '전달':
         return box('<small>현재 입력할 지시 · ' + hint().length + '자</small><pre>' + esc(hint()) + '</pre>');
+    case '보기':
+        return box(input('본문 크기', 'c.size', c.size, 'number') + select('메뉴 크기', 'menu', c.menu, sizes) + select('얼굴 크기', 'face', c.face, sizes) + select('글꼴', 'font', c.font, [
+            '기본',
+            '실리태번',
+            '명조'
+        ]) + toggle('답 뒤에 내 입력 접기', 'hide', c.hide)) + b('설정', '완료', true);
     case '설정':
-        return row(b('에셋', '에셋 관리'), b('번역', '번역 설정')) + '<h3>화면과 대화</h3>' + box(select('화면', 'theme', c.theme, [
+        return row(b('에셋', '에셋 관리'), b('번역', '번역 설정')) + '<h3>화면</h3>' + box(select('화면', 'theme', c.theme, [
             '기존',
             '딸기우유',
             '세이지',
             '사탕',
             '연애',
             '메신저'
-        ]) + toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + toggle('답 뒤에 내 입력 접기', 'hide', c.hide) + input('본문 크기', 'c.size', c.size, 'number') + select('메뉴 크기', 'menu', c.menu, sizes) + select('얼굴 크기', 'face', c.face, sizes) + select('글꼴', 'font', c.font, [
-            '기본',
-            '실리태번',
-            '명조'
-        ]) + b('전달', 'AI 전달 내용') + b('시작', '시작 설정') + b('pause', '전체 일시 정지')) + '<h3>사용할 기능</h3>' + box(Object.entries({
+        ]) + '<small>꾸미기는 여기 하나만 고르면 돼요. 실리태번 테마는 무엇이든 상관없어요.</small>' + toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + b('보기', '글자 · 크기') + b('전달', 'AI 전달 내용') + b('시작', '시작 설정') + b('pause', '전체 일시 정지')) + '<h3>사용할 기능</h3>' + box(Object.entries({
             auto: '본편에서 상태 변화 받기',
             art: '에셋',
             multi: '등록 인물 함께 표시 · 최대 3명',
@@ -1712,10 +1715,16 @@ function extraPage() {
 function moreHint() {
     // s.seen은 50개에서 멈추므로 턴 수는 따로 센다
     const turns = s.turns || 0, skip = c.freq === '두 턴마다' && turns % 2 || c.freq === '세 턴마다' && turns % 3;
-    const text = prompt(s, skip ? {
+    // cai형은 새 입력이 있을 때만: 첫 답 · 이어쓰기 · 빈 전송에서는 내 인물을 지어내지 않게 한다
+    const cfg = c.cai && !typedNow ? {
         ...c,
+        cai: false,
+        imp: '없음'
+    } : c;
+    const text = prompt(s, skip ? {
+        ...cfg,
         quick: false
-    } : c, ooc, pass, dice, recentText());
+    } : cfg, ooc, pass, dice, recentText());
     if (ooc)
         return text;
     const to = s.recipient || s.names[0] || 'the other character', sms = langEn[c.smsLang];
@@ -1854,7 +1863,8 @@ async function act(e) {
             '시작',
             '에셋',
             '번역',
-            '세부'
+            '세부',
+            '보기'
         ].includes(a))
         return go(a);
     if ([
@@ -2735,6 +2745,8 @@ function setup() {
             'regenerate'
         ].includes(type) && last >= 0 && !chat[last].is_user ? last : chat.length;
         const redo = type !== 'continue' && at === s.lastId && s.before && s.trail[0] === '답 ' + at;
+        const lastMsg = chat.slice(0, at).reverse().find(m => !m.is_system);
+        typedNow = type !== 'continue' && (!!lastMsg?.is_user || !['swipe', 'regenerate'].includes(type) && !!String(document.querySelector('#send_textarea')?.value || '').trim());
         let text;
         if (redo) {
             const real = s;
