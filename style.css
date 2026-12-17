@@ -451,7 +451,7 @@ body.sp-layout #chat .mes[is_user="true"] .mes_text {
 }
 
 .sp-mood strong {
-    writing-mode: vertical-rl;
+    writing-mode: horizontal-tb;
     letter-spacing: .12em;
     font-size: 18px;
     text-shadow: 0 0 6px #fff;
@@ -1438,7 +1438,7 @@ body.sp-live #chat .mes_text {
 }
 
 #sp-root .sp-stage .sp-mood strong {
-    writing-mode: vertical-rl;
+    writing-mode: horizontal-tb;
     letter-spacing: .1em;
     font-size: 17px;
     background: none;

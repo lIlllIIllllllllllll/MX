@@ -34,7 +34,7 @@ import {
     stripPetal,
     logCash,
     petalBlocks
-} from './core.js?v=0429';
+} from './core.js?v=0430';
 import {
     DAY,
     clockOf as fmt,
@@ -47,7 +47,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0429';
+} from './time.js?v=0430';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -2768,8 +2768,7 @@ function setup() {
         if (ours)
             turn.done = true;
         dice = 0;
-        const hash = Array.from(m.mes || '').reduce((n, x) => Math.imul(n ^ x.charCodeAt(0), 16777619), -2128831035);
-        const token = id + '/' + hash;
+        const token = tokenOf(id, m);
         // 'view' : 이미 받은 다른 스와이프로 넘겼을 때, 보이는 답에 맞춰 수치를 다시 맞춘다
         const view = type === 'view';
         if (s.seen.includes(token) && !view)
@@ -2798,6 +2797,8 @@ function setup() {
                 before: undefined
             });
         const reply = parse(m.mes), changes = cont ? parse('<!--PETAL ' + blocks.at(-1)[1] + '-->').data : reply.data;
+        if (reply.found)
+            s.got = token;
         if (Array.isArray(changes.people))
             for (const x of changes.people) {
                 if (!x || typeof x !== 'object')
@@ -2896,14 +2897,22 @@ function setup() {
         month = day.slice(0, 7);
         commit();
     };
+    const tokenOf = (id, m) => id + '/' + Array.from(m.mes || '').reduce((n, x) => Math.imul(n ^ x.charCodeAt(0), 16777619), -2128831035);
     // 놓친 마지막 답이 있으면(아직 안 읽은 새 답) 한 번 읽는다
     const catchUp = () => {
         if (!active() || !s.start)
             return;
         const chat = ctx().chat || [], id = chat.findLastIndex(x => !x.is_user && !x.is_system);
-        if (turn || id < 0 || id <= (s.lastId ?? -1) || !parse(chat[id].mes).found)
+        if (turn || id < 0 || !parse(chat[id].mes).found)
             return;
-        take(id, 'normal');
+        if (id > (s.lastId ?? -1))
+            return take(id, 'normal');
+        // 예전 판이 표식이 달라 못 읽은 마지막 답은 그 답 전 상태로 돌려서 한 번 다시 읽는다
+        const token = tokenOf(id, chat[id]);
+        if (id === s.lastId && s.got !== token && s.before && s.trail[0] === '답 ' + id) {
+            s.seen = s.seen.filter(x => x !== token);
+            take(id, 'normal');
+        }
     };
     on('MESSAGE_RECEIVED', (id, type) => {
         take(id, type);
