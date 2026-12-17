@@ -700,9 +700,9 @@ function deltaText(p,k){
     const d=p.delta?.[k];
     return d ? (d>0?'+':'')+d : p.reported?.includes(k)||(!p.reported&&s.lastId!=null&&!missing52(p).includes(k))?'±0':'—';
 }
-function bubble57(p){
+function bubble57(p,who=person){
     if(!c.thought)return '';
-    const own=person<0,act=own?'self57':'thought',view=own&&s.pulse?.emotion?s.pulse:p;
+    const own=who<0,act=own?'self57':'thought',view=own&&s.pulse?.emotion?s.pulse:p;
     const text=own?(s.pulse?.thought||s.me.localThought):p.thought;
     if(!c.pixel)return text?.trim()?'<button class="mx57 thought" data-act="'+act+'">'+esc(text)+'</button>':'';
     const i=emotion(view),l=view.intensity||1;
@@ -1019,6 +1019,19 @@ function info(text) {
         tell(text);
 }
 
+function status61(who,other){
+    const own=who<0,p=own?s.me:other;
+    const title=own?ctx().name1||'나':s.names[who];
+    const stats=[c.stats&&[c.labels[0],p.hp,c.colors[0]],c.moods&&[c.labels[1],moodOf(p,s.now),c.colors[1]]].filter(Boolean);
+    const meters=stats.map(([label,v,color])=>'<span>'+esc(label)+' <strong>'+v+'</strong><i style="--v:'+clamp(v,0,100)+'%;--t:'+esc(color)+'"></i></span>').join('');
+    const rel=c.relations&&other?[0,1].map(j=>{
+        const k=fields[(own?2:0)+j];
+        return ib('rel:'+j,j?'trust':'heart',(j?'신뢰 ':'호감 ')+other[k],other[k]).replace('</button>',formatChange(other,k)+'</button>');
+    }).join(''):'';
+    return '<div class="pair61" data-who="'+who+'"><div class="line61">'+b(own?'self57':'edit',title)+rel+'</div>'+
+        (meters?'<button class="meters61" data-act="health">'+meters+'</button>':'')+bubble57(p,who)+'</div>';
+}
+
 function home() {
     const p = current(), other = s.persons[person < 0 ? Math.max(0, s.last || 0) : person] || s.persons[0], offset = person < 0 ? 2 : 0;
     const stage = other?.stage || '관계 미정', emoji = /연인|부부|사랑/.test(stage) ? '💞' : /친구|친한/.test(stage) ? '🤝' : /라이벌|적대/.test(stage) ? '⚡' : '🌱';
@@ -1061,6 +1074,10 @@ function home() {
     const strip = (c.plan ? b('달력',schedule || '일정·약속 없음') : '') + (c.music ? b('music11','♫ '+(s.song||'추천곡 받기')) : '');
     const tape = strip ? '<div class="sp-tape mx-strip"><span>'+strip+'</span></div>' : '';
     let body = '<div class=sp-stage style="--light:0;--glow:transparent"><div class=sp-portraits><div class=sp-fallback>' + con('stage') + '</div>' + (c.art ? '<img id=sp-art hidden alt="" data-act="thought">' : '') + '</div>' + '<div class=sp-switch>' + b('left', '‹') + b('edit', name()) + b('right', '›') + '</div>' + bubble57(p) + lt + rt + '<button id=sp-info data-act="dismiss" hidden></button></div>';
+    if(c.dock===3 && c.layout){
+        const idx=s.persons.indexOf(other);
+        body=status61(-1,other)+(other?status61(idx,other):'');
+    }
     return tape + body + '<div class=sp-pockets>' + (c.money ? ib('wallet', 'wallet', '지갑' + (unit52() !== '원' && rate52() > 1 ? ' · 약 ' + Math.round(s.cash * rate52()).toLocaleString() + '원' : ''), s.cash.toLocaleString() + unit52()) + ib('bag', 'bag', '가방', '가방' + (s.bag.length ? ' ' + s.bag.length : '')) : '') + ib('wear', 'wear', '차림새', '차림새') + (c.assistant ? '<button type=button data-act=cat title="도우미">' + con('pocket', 'mx-cat') + '</button>' : '') + '</div><div id=sp-inline>' + inline() + '</div>';
 }
 
@@ -1478,7 +1495,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.6.0';
+    root.dataset.version='0.6.1';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
@@ -1504,7 +1521,7 @@ function render() {
     root.innerHTML = sky() + '<div class="sp-content ' + (isHome ? 'sp-home' : '') + '">' + (isHome ? home() : (s.start ? pageTop() : '') + page()) + '</div><nav>' + tabs.map(t => b(tab === t ? '인물' : t, t, tab === t).replace('<button', '<button' + (t === '비밀' && s.secrets.some(x => !x.open && x.leaks.length) ? ' data-dot' : ''))).join('') + '</nav>';
     formBack(form);
     if (isHome){
-        if(c.dock!==3 || !matchMedia('(min-width:1080px)').matches)asset();
+        if(c.dock!==3 || !c.layout)asset();
         const tape=root.querySelector('.mx-strip');
         if(tape && !matchMedia('(prefers-reduced-motion: reduce)').matches)requestAnimationFrame(()=>{
             if(!tape.isConnected)return;
@@ -2262,6 +2279,13 @@ async function act(e) {
     e.preventDefault();
     e.stopPropagation();
     const [a, k] = el.dataset.act.split(':'), i = Number(k);
+    const side=el.closest('.pair61');
+    if(side){
+        const who=Number(side.dataset.who);
+        if(who!==person)note='';
+        person=who;
+        if(who>=0)s.last=who;
+    }
     if (a === 'rp' && RP[i] && c.enabled) {
         c.cai = i === 2;
         c.imp = i === 0 ? '전부' : '없음';
@@ -2270,7 +2294,7 @@ async function act(e) {
         render();
         return;
     }
-    if(a==='dock60'){c.dock=i;c.layout=true;config();render();if(i&&innerWidth<1080)tell('넓은 화면에서 적용돼요.');return}
+    if(a==='dock60'){c.dock=i;c.layout=true;config();render();if(i===1&&innerWidth<1080)tell('넓은 화면에서 적용돼요.');return}
     if(a==='theme52'&&themeChoices[i]&&c.enabled){
         c.theme=themeChoices[i];
         config();render();decorate();return;
