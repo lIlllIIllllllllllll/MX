@@ -4167,3 +4167,18 @@ body #sp-root .sp-fallback .mx-con {
 body #sp-pop .mx-fhead label {
     justify-content: flex-start;
 }
+body #sp-root .sp-portraits .sp-fallback img.mx-con {
+    position: static;
+    width: 100%!important;
+    height: 100%!important;
+    max-width: none;
+    max-height: none;
+    min-width: 0;
+    aspect-ratio: auto;
+    object-fit: contain;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    cursor: default;
+}
