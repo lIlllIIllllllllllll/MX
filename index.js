@@ -68,11 +68,77 @@ const element = (id, tag = 'div') => {
     return n;
 };
 const box = html => '<section>' + html + '</section>';
+// 마우스를 올리면 뜨는 설명. 화면에는 이름만 두고 자세한 건 여기에 적는다
+const TIPS = {
+    pace: '사건이 얼마나 빨리 넘어가는지예요. 기존은 프리셋과 모델에 맡겨요.',
+    attempt: '켜면 내 행동을 ‘시도’로 봐요. 상대가 거절하거나 실패할 수도 있어요. 주사위를 굴렸으면 그 결과도 참고해요.',
+    cast: '한 명: 상대 캐릭터 중심. 세계: 주변 인물과 세상까지 움직여요.',
+    style: '담백: 군더더기 없이. 속마음: 상대의 속생각을 조금 비쳐요.',
+    length: '답 한 번의 길이예요. 맞춤은 장면에 맞게 알아서.',
+    genre: '이야기 분위기를 이 장르 쪽으로 기울여요.',
+    voice: '배경 · 몸짓 묘사를 얼마나 자세히 쓸지예요.',
+    amount: '대사와 서술의 비율이에요.',
+    lang: '본문을 쓰는 언어예요. 상태창은 한국어로 유지돼요.',
+    'c.target': '답 한 번의 대략적인 글자 수예요. 0이면 정하지 않아요.',
+    freq: '선택지를 얼마나 자주 받을지예요. 적을수록 토큰이 줄어요.',
+    choices: '입력창 위에 뜨는 선택지 개수예요. 0이면 주사위만 남아요.',
+    level: '주사위(20면) 성공 기준이에요. 높을수록 어려워요.',
+    quick: '입력창 바로 위에 선택지와 주사위를 보여 줘요. 선택지를 눌러도 입력한 글은 지워지지 않아요.',
+    cai: '사칭 살짝 방식이에요. 전개 탭 맨 위에서 바꿔요.',
+    auto: '본편 답 끝에 붙는 작은 기록으로 시간 · 장소 · 수치를 갱신해요. 따로 AI를 부르지 않아요.',
+    art: '인물 그림을 보여 줘요. 표정 태그가 있으면 감정에 맞게 바뀌어요.',
+    multi: '등록한 인물을 최대 3명까지 함께 보여 줘요.',
+    relations: '서로의 호감 · 신뢰와 관계 이름, 바뀐 이유를 기록해요.',
+    moods: '원인별 감정과 기분 막대예요. 감정마다 따로 사라져요.',
+    stats: '체력과 직접 만든 추가 수치예요.',
+    thought: '가끔 인물의 속마음을 짧게 받아요. 인물 그림을 누르면 숨기거나 보여요.',
+    plan: '대화에 나온 일정과 약속을 달력에 넣어요.',
+    money: '지갑 잔액과 가방 물건을 기록해요.',
+    music: '장면에 맞는 노래를 추천해요. 직접 요청하면 AI를 한 번 불러요.',
+    assistant: '고양이 도우미예요. 잘못된 값을 고치거나 기억해 둔 오류를 알려 줘요.',
+    layout: '왼쪽에 메뉴, 가운데에 채팅을 둬요.',
+    hide: '답이 오면 내가 보낸 입력을 접어서 화면을 줄여요.',
+    quiet: '켜면 모브 · 돌발 사건 · 외부 연락 없이 둘만의 장면으로 가요.',
+    encounters: '관계가 움직일 만한 작은 사건을 가끔 넣어요.',
+    news: '장면과 관련된 세상 소식을 가끔 넣어요.',
+    touch: '연인 사이일 때만 자연스러운 스킨십을 허용해요.',
+    phone: '본문 안에서 문자 · 전화 장면이 나오게 해요. 독립 연락창과는 따로예요.',
+    contact: '상대가 먼저 연락하는 빈도예요.',
+    smsLang: '문자에 쓰는 언어예요.',
+    difficulty: '호감과 신뢰가 오르는 속도예요.',
+    speed: '체력 · 기분 · 수치가 한 번에 변하는 크기예요.',
+    step: '흐름: 턴마다 정한 시간만 흘러요. 자유: AI가 장면에 맞게 넘겨요.',
+    holidays: '달력에 명절과 공휴일을 표시해요.',
+    remind: '오늘 일정과 다가오는 약속을 알려 줘요.',
+    secretAuto: '이야기에서 숨기는 일이 생기면 비밀 목록에 넣어요. AI가 누설하지 않게 지시하지만 완전히 막지는 못해요.',
+    pass: '켜면 OOC로 말할 때도 지금 상태를 같이 보내요.',
+    translate: '답이 끝나면 자동으로 번역해요. AI 번역은 요금이 들 수 있어요.',
+    manualTr: '답마다 번역 버튼을 달아요.',
+    trFirst: '번역이 있으면 번역을 먼저 보여 줘요.',
+    warnTr: '입력을 번역으로 바꾸기 전에 비용을 알려 줘요.',
+    engine: '무료 번역기 또는 연결한 AI로 번역해요.',
+    trWhen: '번역을 언제 할지예요.',
+    menu: '왼쪽 메뉴 글자 크기예요.',
+    face: '인물 그림 크기예요.',
+    font: '패널 글꼴이에요.',
+    'c.size': '채팅 본문 글자 크기예요.',
+    'c.unit': '돈 단위예요. 코인처럼 바꾸면 원으로 얼마인지 환산을 적을 수 있어요.',
+    cash: '지금 가진 돈이에요. 처음에는 5만원이에요.'
+};
+const tip = k => TIPS[k] ? ' title="' + esc(TIPS[k]) + '"' : '';
+// 롤플 방식 : 이것 하나로 내 캐릭터를 얼마나 써 줄지 정한다
+const RP = [
+    ['풀사칭', '한 편의 소설처럼 AI가 다 써요. 내 입력은 지시나 대충 적은 행동으로 보고, 내 캐릭터의 말 · 행동 · 속마음까지 AI가 이어서 써요.'],
+    ['롤플', '내 캐릭터는 AI가 전혀 쓰지 않아요. 상대와 주변의 반응만 쓰고, 내가 움직일 차례에 멈춰요.'],
+    ['사칭 살짝', '내 입력을 자연스러운 대사 · 행동으로 다듬어 답 맨 앞에 넣고, 이어서 상대 반응을 써요. 입력에 없는 말이나 행동은 더하지 않아요.']
+];
+const rpNow = () => c.cai ? 2 : c.imp === '전부' ? 0 : 1;
+const rpPicker = () => '<div class=mx-rp><b title="AI가 내 캐릭터를 얼마나 써 줄지 정해요. 마우스를 올리면 설명이 떠요.">롤플 방식</b><div class=sp-row>' + RP.map(([n, d], i) => b('rp:' + i, n, rpNow() === i, d)).join('') + '</div></div>';
 const b = (a, t, on = false, title = '') => '<button type="button" data-act="' + esc(a) + '" class="' + (on ? 'active' : '') + '" title="' + esc(title) + '">' + esc(t) + '</button>';
 const row = (...v) => '<div class="sp-row">' + v.join('') + '</div>';
-const select = (title, k, v, options) => '<label>' + esc(title) + '<select data-opt="' + k + '">' + options.map(x => '<option ' + (x === v ? 'selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>';
-const input = (title, k, v, type = 'text') => '<label>' + esc(title) + '<input data-val="' + k + '" type="' + type + '" value="' + esc(v) + '"></label>';
-const toggle = (title, k, on) => '<label>' + esc(title) + '<input type=checkbox data-check="' + k + '" ' + (on ? 'checked' : '') + '></label>';
+const select = (title, k, v, options) => '<label' + tip(k) + '>' + esc(title) + '<select data-opt="' + k + '">' + options.map(x => '<option ' + (x === v ? 'selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>';
+const input = (title, k, v, type = 'text') => '<label' + tip(k) + '>' + esc(title) + '<input data-val="' + k + '" type="' + type + '" value="' + esc(v) + '"></label>';
+const toggle = (title, k, on) => '<label' + tip(k) + '>' + esc(title) + '<input type=checkbox data-check="' + k + '" ' + (on ? 'checked' : '') + '></label>';
 const tell = notifyMX;
 let c, s, tab = '인물', person = 0, fold = false, ooc = false, pass = false, dice = 0, more = false, editor = false, plus = false, month, day, turn = null, prev = null, note = '', activeChat = '', busy = false, started = false, nowTimer = 0, typedNow = true;
 const root = element('sp-root', 'aside'), bar = element('sp-bar'), handle = element('sp-handle'), buttons = element('sp-buttons'), gear = element('sp-pref'), translator = element('sp-tr'), pop = element('sp-pop');
@@ -254,6 +320,14 @@ function load() {
         if (c.difficulty === '기존')
             c.difficulty = '보통';
         c.rev = 2;
+        config();
+    }
+    if (c.rev < 3) {
+        // 0.5.4 : 사칭 · 내 말 다듬기 · 살구빛 편지를 롤플 방식 세 가지로 합친다
+        if (!c.cai && c.imp !== '전부')
+            c.imp = '없음';
+        c.literary = false;
+        c.rev = 3;
         config();
     }
     if (!s.names.length && ctx().characterId != null)
@@ -1306,7 +1380,7 @@ function page() {
         ].map((x, i) => b('mode:' + i, x, i === s.mode))) + (s.mode ? row(...s.names.map((n, i) => b('pick:' + i, n, s.picks[s.mode].includes(i)))) : '') + '<p>모브는 점원·행인 같은 배경으로만 등장해요. 허용해도 강제하지 않아요.</p>' + ruleNames.map((n, i) => toggle(n, 'rule' + i, s.rules[i])).join('')) + row('<input id=sp-new placeholder="인물 이름">', b('new', '추가'))) + routeBox();
     case '전개':
         // 글 쓰는 방식은 여기 한곳에 모은다
-        return b('note', '작가 노트 · 장면 지시', editor, '이 장면 동안 · 계속 적용할 지시와 저장한 지시') + box('<label>전개 속도 · '+esc(c.pace)+'<input type="range" min="0" max="3" step="1" data-opt="pace" value="'+Math.max(0,['기존','느긋','보통','빠름'].indexOf(c.pace))+'"></label><small>기존　·　느긋　·　보통　·　빠름</small>') + b('세부', '연락 · 세부') + box(toggle('내 말 다듬기', 'cai', c.cai) + '<small>짧게 친 내 말을 AI가 내 캐릭터 대사 · 행동으로 다듬어 답 맨 앞에 넣어요.</small>' + toggle('문체 · 살구빛 편지', 'literary', c.literary) + toggle('입력을 시도로 판정', 'attempt', c.attempt)) + box('<small>프리셋에 같은 지시가 있으면 \'기존\'으로 두세요.' + (c.cai ? ' 내 말 다듬기가 켜져 있어서 사칭 설정은 숨겼어요.' : '') + '</small>' + Object.entries(styleOpts).filter(([k]) => k!=='pace' && !(c.cai && k === 'imp')).map(([k, [n, ...a]]) => select(n, k, c[k], [
+        return box(rpPicker()) + b('note', '작가 노트 · 장면 지시', editor, '이 장면 동안 · 계속 적용할 지시와 저장한 지시') + box('<label' + tip('pace') + '>전개 속도 · '+esc(c.pace)+'<input type="range" min="0" max="3" step="1" data-opt="pace" value="'+Math.max(0,['기존','느긋','보통','빠름'].indexOf(c.pace))+'"></label>' + toggle('입력을 시도로 판정', 'attempt', c.attempt)) + b('세부', '연락 · 세부') + box(Object.entries(styleOpts).filter(([k]) => k !== 'pace' && k !== 'imp').map(([k, [n, ...a]]) => select(n, k, c[k], [
             '기존',
             ...a
         ])).join(''));
@@ -1410,7 +1484,7 @@ function render() {
     if (!activeChat) {
         pop.hidden = true;
         bar.hidden = buttons.hidden = translator.hidden = true;
-        root.innerHTML = '<div class="sp-sky"><b>설정</b><span></span>' + b('fold', '×', false, '접기') + '</div><div class="sp-content mx-welcome"><h3>화면</h3>' + box(themePicker()+toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + input('본문 크기', 'c.size', c.size, 'number')) + '<h3>대화</h3>' + box(toggle('내 말 다듬기', 'cai', c.cai) + toggle('문체 · 살구빛 편지', 'literary', c.literary) + toggle('선택지 · 주사위', 'quick', c.quick) + toggle('에셋', 'art', c.art) + toggle('여러 인물 함께 표시', 'multi', c.multi)) + '<div class=mx-hello>' + con('welcome') + '<small>대화를 열면 이 자리에 인물과 장면이 표시돼요.</small></div></div>';
+        root.innerHTML = '<div class="sp-sky"><b>설정</b><span></span>' + b('fold', '×', false, '접기') + '</div><div class="sp-content mx-welcome"><h3>화면</h3>' + box(themePicker()+toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + input('본문 크기', 'c.size', c.size, 'number')) + '<h3>대화</h3>' + box(rpPicker() + toggle('선택지 · 주사위', 'quick', c.quick) + toggle('에셋', 'art', c.art) + toggle('여러 인물 함께 표시', 'multi', c.multi)) + '<div class=mx-hello>' + con('welcome') + '<small>대화를 열면 이 자리에 인물과 장면이 표시돼요.</small></div></div>';
         return;
     }
     const isHome = tab === '인물';
@@ -2117,6 +2191,14 @@ async function act(e) {
     e.preventDefault();
     e.stopPropagation();
     const [a, k] = el.dataset.act.split(':'), i = Number(k);
+    if (a === 'rp' && RP[i] && c.enabled) {
+        c.cai = i === 2;
+        c.imp = i === 0 ? '전부' : '없음';
+        c.literary = false;
+        config();
+        render();
+        return;
+    }
     if(a==='theme52'&&themeChoices[i]&&c.enabled){
         c.theme=themeChoices[i];
         config();render();decorate();return;
@@ -3190,7 +3272,7 @@ function setup() {
         else if (c.auto && !reply.found)
             issue(s, '답에 상태 정보가 없어서 시간과 수치를 그대로 뒀어요', Number(id));
         if (c.cai && !reply.parts && !view && ctx().chat[Number(id) - 1]?.is_user)
-            issue(s, '내 말 다듬기가 켜져 있는데 답 앞에 내 몫 문장이 없어서 입력을 그대로 뒀어요', Number(id));
+            issue(s, '사칭 살짝인데 답 앞에 내 몫 문장이 없어서 입력을 그대로 뒀어요', Number(id));
         let found = null;
         if (c.auto && c.secretAuto && Array.isArray(changes.secret)) {
             const v = [...changes.secret];

@@ -14,7 +14,7 @@
       "identifier": "main",
       "name": "기본 · story",
       "role": "system",
-      "content": "<story>\nYou are writing an ongoing novel with an adult reader, who plays {{user}}. Third person, past tense unless the story already uses something else.\n- How much you write for {{user}} is set by the one active mode block near the end. Whatever you write for them stays true to their persona and how the reader has played them; never invent their past or make an irreversible choice for them.\n- Everyone has their own aims, limits and life off the page. No one is the favorite, and nothing drifts toward romance unless the story earns it.\n- Carry out the reader's turn without commenting on it.\n- Bracketed tool notes inside the chat are part of your instructions: follow them silently, and where they differ from these defaults, they win. If a note asks for a hidden data comment at the end, add it exactly as asked, after the story.\n</story>",
+      "content": "<story>\nYou are writing an ongoing novel with an adult reader, who plays {{user}}. Third person, past tense unless the story already uses something else.\n- How much you write for {{user}} is set by the roleplay mode in the bracketed tool notes (full novel, roleplay, or light rewrite). Whatever you write for them stays true to their persona and how the reader has played them; never invent their past or make an irreversible choice for them.\n- Everyone has their own aims, limits and life off the page. No one is the favorite, and nothing drifts toward romance unless the story earns it.\n- Carry out the reader's turn without commenting on it.\n- Bracketed tool notes inside the chat are part of your instructions: follow them silently, and where they differ from these defaults, they win. If a note asks for a hidden data comment at the end, add it exactly as asked, after the story.\n</story>",
       "system_prompt": true,
       "marker": false,
       "injection_position": 0,
@@ -155,54 +155,6 @@
       "forbid_overrides": false
     },
     {
-      "identifier": "mxModeFull",
-      "name": "모드 · 풀사칭 소설",
-      "role": "system",
-      "content": "<mode>\nFull novel mode: write {{user}} as fully as anyone else, actions, speech and thoughts, true to how the reader has played them. What the reader's turn says {{user}} did happens first, as written, then the story moves on.\n</mode>",
-      "system_prompt": false,
-      "marker": false,
-      "injection_position": 0,
-      "injection_depth": 4,
-      "injection_order": 100,
-      "forbid_overrides": false
-    },
-    {
-      "identifier": "mxModeLight",
-      "name": "모드 · 사칭 살짝",
-      "role": "system",
-      "content": "<mode>\nLight mode: {{user}} belongs to the reader. You may describe how {{user}}'s attempted physical actions play out, but never invent their dialogue, thoughts or decisions.\n</mode>",
-      "system_prompt": false,
-      "marker": false,
-      "injection_position": 0,
-      "injection_depth": 4,
-      "injection_order": 100,
-      "forbid_overrides": false
-    },
-    {
-      "identifier": "mxModeTalk",
-      "name": "모드 · 대화 위주",
-      "role": "system",
-      "content": "<mode>\nConversation mode: keep the reply mostly spoken lines with short action beats between them, like a lively exchange. Give {{user}} lines only when the reader's turn implies them.\n</mode>",
-      "system_prompt": false,
-      "marker": false,
-      "injection_position": 0,
-      "injection_depth": 4,
-      "injection_order": 100,
-      "forbid_overrides": false
-    },
-    {
-      "identifier": "mxModeCai",
-      "name": "모드 · 내 말 다듬기",
-      "role": "system",
-      "content": "<mode>\nCAI mode: the reader's turn is a private note of what {{user}} tries to do or say. Begin the reply with <me>…</me>, rewriting that note as {{user}}'s attempted words and actions in the story's voice and language. Then write how the others react, and stop before {{user}} would react again.\n</mode>",
-      "system_prompt": false,
-      "marker": false,
-      "injection_position": 0,
-      "injection_depth": 4,
-      "injection_order": 100,
-      "forbid_overrides": false
-    },
-    {
       "identifier": "mxSound",
       "name": "선택 · 효과음",
       "role": "system",
@@ -230,7 +182,7 @@
       "identifier": "jailbreak",
       "name": "마무리 · reminder",
       "role": "system",
-      "content": "<reminder>\nContinue the novel from the last turn, following the active mode and any bracketed notes.\n</reminder>",
+      "content": "<reminder>\nContinue the novel from the last turn, following the bracketed notes, including the roleplay mode.\n</reminder>",
       "system_prompt": true,
       "marker": false,
       "injection_position": 0,
@@ -306,22 +258,6 @@
         {
           "identifier": "mxHabits",
           "enabled": true
-        },
-        {
-          "identifier": "mxModeFull",
-          "enabled": false
-        },
-        {
-          "identifier": "mxModeLight",
-          "enabled": true
-        },
-        {
-          "identifier": "mxModeTalk",
-          "enabled": false
-        },
-        {
-          "identifier": "mxModeCai",
-          "enabled": false
         },
         {
           "identifier": "mxSound",

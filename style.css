@@ -4543,3 +4543,19 @@ body.sp-live[data-sp-theme="메신저"] #sp-root .mx11card,body.sp-live[data-sp-
 #sp-pop .mx-plus button {
     white-space: nowrap;
 }
+
+/* 0.5.4 · 롤플 방식 세 칸 */
+.mx-rp>b {
+    display: block;
+    margin-bottom: 6px;
+    cursor: help;
+}
+.mx-rp .sp-row {
+    display: flex;
+    gap: 6px;
+}
+.mx-rp .sp-row button {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+}

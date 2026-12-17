@@ -71,7 +71,7 @@ export const defaults = {
     lang: '기존',
     style: '기존',
     pace: '기존',
-    imp: '기존',
+    imp: '없음',
     genre: '기존',
     length: '기존',
     voice: '기존',
@@ -363,13 +363,9 @@ export function prompt(s, c, ooc, pass, dice, recent) {
         out.push('Write close third-person novel prose' + (lang ? '' : ' in Korean') + ', picking up from the last line or movement. The other side wants something now and hides something; let words and actions slightly disagree, with brief inner thoughts in their own voice. Fit speech and address to the relationship. Do not name an emotion and then act it out, echo the user, or explain the scene. One concrete shift per reply. Leave the user\'s lines and choices unwritten unless told. Stop where the user can react; no forced question.');
     if (c.attempt)
         out.push('User actions are attempts: weigh feasibility, consent, ability, relationship and facts. Characters may refuse; no forced success or failure.' + (dice ? ' D20 ' + dice + ' vs ' + c.level + ' as a factor.' : ''));
-    if (!c.cai && c.imp !== '기존')
-        out.push({
-            없음: 'Never write user actions, words or thoughts.',
-            살짝: 'Only elaborate attempted physical actions. No invented user dialogue.',
-            전부: 'Write both sides in novel prose, including user dialogue and inner life.',
-            대화: 'Supply user dialogue only within the requested intent.'
-        }[c.imp]);
+    // 롤플 방식 : 풀사칭(전부) · 롤플(없음) · 사칭 살짝(cai) 중 하나만 보낸다
+    if (!c.cai)
+        out.push(c.imp === '전부' ? 'Full novel mode: the user\'s turn is direction for the story (what should happen, or a rough action or line), not final text. Write the whole scene as one continuous piece of novel prose, writing the user character as fully as anyone else (actions, speech, thoughts) true to how they have been played. Carry out the direction first, then let the story move on. Never quote or comment on the direction.' : 'Roleplay mode: the user character belongs to the reader. Never write their actions, words, thoughts or decisions; write only how the others and the world respond, and stop where the user can act.');
     if (c.cai)
         out.push('The latest user input is a private note, not final text. Begin with <me>…</me>: rewrite it as the user character\'s attempted words and actions in fluent prose, in your own wording, adding nothing they did not intend. Then write the others reacting in close novel prose. Stop before the user reacts again. No forced question.');
     if (c.translate && c.trWhen === '답과 함께')
