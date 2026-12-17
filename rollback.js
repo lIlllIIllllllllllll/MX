@@ -1,4 +1,4 @@
-import {initial,apply,parse,petalBlocks,isUser,stats,fields} from './core.js?v=0507';
+import {initial,apply,parse,petalBlocks,isUser,stats,fields} from './core.js?v=0600';
 
 export const tokenOf=(id,m)=>id+'/'+Array.from(m.mes||'').reduce((n,x)=>Math.imul(n^x.charCodeAt(0),16777619),-2128831035);
 const stamp=m=>String(m.send_date??'');
@@ -10,8 +10,8 @@ export function checkpoint(state){
 export function record(rows,id,m,base,pulse){
     const row={id,stamp:stamp(m),hash:tokenOf(0,m),base};
     if(pulse){
-        const {target,change,mood}=pulse;
-        row.input={target,change,mood};
+        const {target,change,mood,emotion,intensity}=pulse;
+        row.input={target,change,mood,emotion,intensity};
     }
     const at=rows.findIndex(x=>x.id>=id);
     rows.splice(at<0?rows.length:at,rows.length,row);

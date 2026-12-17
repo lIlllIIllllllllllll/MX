@@ -1,5 +1,6 @@
-import {checkpoint,record,deletionPlan,recount,tokenOf} from './rollback.js?v=0509';
-import {collectOpening, inferOpening, planOpening} from './opening.js?v=0507';
+import {face,emotion,labels as moodNames,levelName,points,picker} from './mood.js?v=0600';
+import {checkpoint,record,deletionPlan,recount,tokenOf} from './rollback.js?v=0600';
+import {collectOpening, inferOpening, planOpening} from './opening.js?v=0600';
 // 미트볼 X · 화면과 실리태번 연결
 // core.js : 상태, 비밀, AI에 보낼 지시문, 답에서 변화 읽기 / time.js : 날짜와 시간 계산
 // 화면은 render()가 그리고, 누른 동작은 data-act → act(), 입력값은 change()가 받는다.
@@ -40,7 +41,7 @@ import {
     stripPetal,
     logCash,
     petalBlocks
-} from './core.js?v=0507';
+} from './core.js?v=0600';
 import {
     DAY,
     clockOf as fmt,
@@ -92,7 +93,7 @@ const TIPS = {
     relations: '서로의 호감 · 신뢰와 관계 이름, 바뀐 이유를 기록해요.',
     moods: '현재 기분을 0부터 100까지 표시해요.',
     stats: '체력과 직접 만든 추가 수치예요.',
-    thought: '그림을 누르면 픽셀 표정과 속마음을 전환해요.',
+    thought: '위에서 고른 표정 또는 말풍선만 표시해요.',
     plan: '대화에 나온 일정과 약속을 달력에 넣어요.',
     money: '지갑 잔액과 가방 물건을 기록해요.',
     music: '장면에 맞는 노래를 추천해요. 직접 요청하면 AI를 한 번 불러요.',
@@ -227,10 +228,10 @@ function config() {
 }
 
 const themeChoices=['딸기우유','세이지','사탕','연애','메신저','기존'];
-const currentTheme=()=>themeChoices.includes(c.theme)?c.theme:'딸기우유';
+const currentTheme=()=>c.theme==='CAI'?'메신저':themeChoices.includes(c.theme)?c.theme:'딸기우유';
 function themePicker(){
     return '<div class=mx-themes aria-label="미트볼 화면 스타일">'+themeChoices.map((v,i)=>
-        '<button type="button" data-act="theme52:'+i+'" aria-pressed="'+(currentTheme()===v)+'"><i></i>'+(v==='기존'?'C테 원본':v)+'</button>').join('')+'</div><small>실리태번의 테마와 내 말 다듬기 설정은 유지돼요.</small>';
+        '<button type="button" data-act="theme52:'+i+'" aria-pressed="'+(currentTheme()===v)+'"><i></i>'+(v==='기존'?'C테 원본':i===4?'CAI':v)+'</button>').join('')+'</div><small>실리태번의 테마와 내 말 다듬기 설정은 유지돼요.</small>';
 }
 let openingState={};
 function openingPicker(){
@@ -442,7 +443,7 @@ function notifyMX(t) {
     alertTimer = setTimeout(() => el.hidden = true, 2400);
 }
 let welcome = false, helper = {}, editing = 0, keepForm = true;
-const face = f => '<img class="mx-cat" src="' + fileURL('mascot_' + f + '.webp') + '" alt="미트볼 고양이">';
+const mascot = f => '<img class="mx-cat" src="' + fileURL('mascot_' + f + '.webp') + '" alt="미트볼 고양이">';
 // 미트볼콘 : 빈 자리와 안내 화면에 무작위로 하나씩 (대화를 바꿀 때까지는 같은 그림)
 const CONS = [
     'hi', 'heart', 'blanket', 'box', 'focus', 'gasp', 'groom', 'pray', 'proud', 'roll', 'sad', 'sulk', 'tongue', 'blank'
@@ -470,7 +471,7 @@ const keys = {
 
 function catPanel() {
     const {msg, waiting, items = [], notes = []} = helper;
-    return '<div class="mx-help"><div>' + face(waiting ? 'think' : helper.face || 'idle') + '<p>' + esc(waiting ? '생각하고 있어…' : msg || '뭘 도와줄까? 바꾸고 싶은 걸 말해 줘. 적용 전에 보여줄게.') + '</p></div>' + items.map(([k, v], i) => '<label>' + keys[k] + ' → ' + esc(k === 'now' ? longDate(dateOf(v)) + ' ' + fmt(v) : v) + '<input type="checkbox" data-edit="' + i + '" checked></label>').join('') + (items.length ? row(b('applyHelp', '선택 적용'), b('cancelHelp', '취소')) : '') + (notes.length ? '<ul>' + notes.map(x => '<li>' + esc(x.text) + (x.at != null ? b('jump:' + x.at, '#' + x.at) : '') + '</li>').join('') + '</ul>' : '') + '<textarea id="mx-ask" rows="2" placeholder="예) 지금 토요일 아침이야 / 틀린 거 있었어?"></textarea>' + row(b('help', '질문 · 변경 요청'), b('undo', '되돌리기')) + '<small>시간·수치·장소 고치기와 오류 확인은 무료 · AI 연결은 확인 후 1회</small></div>';
+    return '<div class="mx-help"><div>' + mascot(waiting ? 'think' : helper.face || 'idle') + '<p>' + esc(waiting ? '생각하고 있어…' : msg || '뭘 도와줄까? 바꾸고 싶은 걸 말해 줘. 적용 전에 보여줄게.') + '</p></div>' + items.map(([k, v], i) => '<label>' + keys[k] + ' → ' + esc(k === 'now' ? longDate(dateOf(v)) + ' ' + fmt(v) : v) + '<input type="checkbox" data-edit="' + i + '" checked></label>').join('') + (items.length ? row(b('applyHelp', '선택 적용'), b('cancelHelp', '취소')) : '') + (notes.length ? '<ul>' + notes.map(x => '<li>' + esc(x.text) + (x.at != null ? b('jump:' + x.at, '#' + x.at) : '') + '</li>').join('') + '</ul>' : '') + '<textarea id="mx-ask" rows="2" placeholder="예) 지금 토요일 아침이야 / 틀린 거 있었어?"></textarea>' + row(b('help', '질문 · 변경 요청'), b('undo', '되돌리기')) + '<small>시간·수치·장소 고치기와 오류 확인은 무료 · AI 연결은 확인 후 1회</small></div>';
 }
 // '지금 토요일 아침이야', '날짜 12월 20일로' 같은 말만 시간으로 읽는다
 
@@ -691,25 +692,31 @@ function localWeather(v){
     const words={overcast:'흐림',cloudy:'구름 많음',cold:'추움',chilly:'쌀쌀함',sunny:'맑음',clear:'맑음',warm:'따뜻함',hot:'더움',rain:'비',rainy:'비',snow:'눈',snowy:'눈',windy:'바람',cool:'서늘함',foggy:'안개',partly:'약간',light:'가벼운',heavy:'강한',humid:'습함',dry:'건조함',stormy:'폭풍',drizzle:'이슬비',mild:'온화함'};
     return String(v||'').replace(/[a-z]+/gi,w=>Object.hasOwn(words,w.toLowerCase())?words[w.toLowerCase()]:w);
 }
+function formatChange(p,k){
+    const d=p.delta?.[k];
+    return d?'<span class="change60 '+(d>0?'gain':'loss')+'">'+(d>0?'↑':'↓')+Math.abs(d)+'</span>':'';
+}
 function deltaText(p,k){
     const d=p.delta?.[k];
     return d ? (d>0?'+':'')+d : p.reported?.includes(k)||(!p.reported&&s.lastId!=null&&!missing52(p).includes(k))?'±0':'—';
 }
-const faces57=['속상해','시무룩','보통','좋아','신나'];
-function pixel57(i){
-    const mouths=['M4 10h1V9h3v1h1','M4 9h4','M5 9h2','M3 8v1h1v1h4V9h1V8','M3 8h6v2H8v1H4v-1H3Z'];
-    return '<svg viewBox="0 0 12 12" width="20" height="20" shape-rendering="crispEdges" aria-hidden="true"><path fill="'+['#a5ccef','#bdcde4','#ffdc85','#ffcd70','#ffaf98'][i]+'" d="M3 0h6v1h2v2h1v6h-1v2H9v1H3v-1H1V9H0V3h1V1h2Z"/><path fill="#503548" d="M3 4h1v2H3zM8 4h1v2H8z"/><path fill="#ed8786" d="M1 6h2v1H1zM9 6h2v1H9z"/><path stroke="#503548" fill="'+(i===4?'#803a4b':'none')+'" d="'+mouths[i]+'"/>'+(i===0?'<path fill="#488cda" d="M3 6h1v3H3z"/>':'')+'</svg>';
-}
 function bubble57(p){
-    if(person<0)return '<button class="mx57 pixel" data-act=self57 aria-label="내 상태">'+pixel57(Math.round(moodOf(p)/25))+'</button>';
     if(!c.thought)return '';
-    const f=p.feel||'', i=/cry|sad|angry|furious|슬픔|화남/i.test(f)?0:/annoy|tired|nerv|upset/i.test(f)?1:/excite|joy|love|laugh/i.test(f)?4:/smile|happy|pleased|reliev/i.test(f)?3:/neutral|calm/i.test(f)?2:Math.round(moodOf(p)/25);
-    if(!c.pixel&&!p.thought?.trim())return '';
-    return c.pixel?'<button class="mx57 pixel" data-act=thought aria-label="속마음 보기">'+pixel57(i)+'</button>':'<button class="mx57 thought" data-act=thought aria-label="픽셀 표정으로 전환">'+esc(p.thought)+'</button>';
+    const own=person<0,act=own?'self57':'thought',view=own&&s.pulse?.emotion?s.pulse:p;
+    const text=own?(s.pulse?.thought||s.me.localThought):p.thought;
+    if(!c.pixel)return text?.trim()?'<button class="mx57 thought" data-act="'+act+'">'+esc(text)+'</button>':'';
+    const i=emotion(view),l=view.intensity||1;
+    return '<button class="mx57 pixel" aria-label="'+(own?'내 상태':'표정')+' · '+levelName(i,l)+'" data-act="'+act+'">'+face(i,l)+'</button>';
+}
+function showAffinity60(){
+    const who=$('who57'),output=$('score57'),preview=$('affinity60');
+    if(!who||!output||!preview)return;
+    const n=s.persons[s.names.indexOf(who.value)]?.mine||0;
+    preview.textContent=n+' → '+clamp(n+Number(output.value),-100,100);
 }
 function self57(){
     const v=s.pulse||{}, who=v.target||s.names[person<0?s.last||0:person]||s.names[0];
-    return '<div class=self57><header><b>♡ 내 상태</b><small>다음 이야기 한 번만</small>'+b('plus','닫기')+'</header><div class=faces57>'+faces57.map((x,i)=>'<label><input type=radio name=feeling57 value="'+i+'" '+(v.mood===i*25?'checked':'')+'><span>'+pixel57(i)+x+'</span></label>').join('')+'</div><div class=heart57><select id=who57 aria-label="호감 대상">'+s.names.map(n=>'<option '+(who===n?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select><b>내 호감</b>'+b('step57:-1','−')+'<output id=score57>'+(v.change||0)+'</output>'+b('step57:1','＋')+'</div><textarea maxlength=240 rows=2 id=mind57 placeholder="말로 꺼내지 않은 내 속마음…">'+esc(v.thought||'')+'</textarea><footer>'+b('clear57','비우기')+b('set57','다음 답에 전달',true)+'</footer></div>';
+    return '<div class=self57><header><b>♡ 내 상태</b><small>다음 이야기 한 번만</small>'+b('plus','닫기')+'</header>'+picker(v)+'<div class=heart57><select id=who57 aria-label="호감 대상">'+s.names.map(n=>'<option '+(who===n?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select><b>♡ 내 호감<small id=affinity60></small></b>'+b('step57:-1','−')+'<output id=score57>'+(v.change||0)+'</output>'+b('step57:1','＋')+'</div><textarea maxlength=240 rows=2 id=mind57 placeholder="말로 꺼내지 않은 내 속마음…">'+esc(v.thought||'')+'</textarea><footer>'+b('clear57','비우기')+b('set57','다음 답에 전달',true)+'</footer></div>';
 }
 
 function pet(image){
@@ -1021,7 +1028,7 @@ function home() {
         1
     ].map(j => {
         const k = fields[offset + j];
-        return ib('rel:' + j, j ? 'trust' : 'heart', (j ? '신뢰' : '호감') + ' ' + other[k], other[k] + ' ' + deltaText(other,k));
+        return ib('rel:' + j, j ? 'trust' : 'heart', (j ? '신뢰' : '호감') + ' ' + other[k], other[k]).replace('</button>',formatChange(other,k)+'</button>');
     }).join('') + '</div>' : '';
     const gauges = [
         ...c.stats ? [[
@@ -1397,7 +1404,7 @@ function page() {
             '명조'
         ]) + toggle('답 뒤에 내 입력 접기', 'hide', c.hide)) + b('설정', '완료', true);
     case '설정':
-        return row(b('에셋', '에셋 관리'), b('번역', '번역 설정')) + '<h3>화면</h3>' + box(themePicker()+row(b('face57:0','픽셀 표정',!!c.pixel),b('face57:1','속마음 말풍선',!c.pixel))+toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + b('보기', '글자 · 크기') + b('전달', 'AI 전달 내용') + b('시작', '시작 설정') + b('pause', '전체 일시 정지')) + '<h3>사용할 기능</h3>' + box(Object.entries({
+        return row(b('에셋', '에셋 관리'), b('번역', '번역 설정')) + '<h3>화면</h3>' + box(themePicker()+'<div class=dock60>'+['기본','세로 메뉴','상단 에셋','상단 간결'].map((n,i)=>b('dock60:'+i,n,(c.dock||0)===i)).join('')+'</div>'+row(b('face57:0','픽셀 표정',!!c.pixel),b('face57:1','속마음 말풍선',!c.pixel))+toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + b('보기', '글자 · 크기') + b('전달', 'AI 전달 내용') + b('시작', '시작 설정') + b('pause', '전체 일시 정지')) + '<h3>사용할 기능</h3>' + box(Object.entries({
             auto: '본편에서 상태 변화 받기',
             art: '에셋',
             multi: '등록 인물 함께 표시 · 최대 3명',
@@ -1439,7 +1446,7 @@ function controls() {
     }[risk] || '안전') + '</em>' + esc(t) + '</button>').join('') + '</div>' : '';
     bar.innerHTML = ooc ? '<div class=mx-ooc><b>OOC</b><span>이야기는 멈춰 있어요</span>' + toggle('상태 전달', 'pass', pass) + b('ooc', '끝내기') + '</div>' : choices;
     const shared = s.secrets.filter(x => x.kind === '둘만' && !x.open).length;
-    if(plus==='self') pop.innerHTML=self57();
+    if(plus==='self'){pop.innerHTML=self57();showAffinity60();$('who57').onchange=showAffinity60;}
     else if(plus) pop.innerHTML='<div class=mx-plus>'+b('self57',s.pulse?'♥ 내 상태 · 예약됨':'♡ 내 상태')+b('note','작가 노트 · 장면 지시')+b('ooc',ooc?'OOC 끝내기':'OOC로 말하기',ooc)+'</div>';
     else if (editor)
         pop.innerHTML = '<header>' + icon('note') + '<b>작가 노트 · 장면 지시</b>' + ib('note', 'close', '닫기') + '</header>' + [
@@ -1466,10 +1473,12 @@ function render() {
     document.body.dataset.spTheme = on ? currentTheme() : '기존';
     document.body.style.setProperty('--sp-size', c.size + 'px');
     Object.assign(document.body.dataset, {
+        mxDock:activeChat&&s.start&&!fold?String(c.dock||0):'0',
         mxMenu: c.menu,
         mxFace: c.face,
         mxFont: c.font
     });
+    root.dataset.version='0.6.0';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
@@ -1495,16 +1504,20 @@ function render() {
     root.innerHTML = sky() + '<div class="sp-content ' + (isHome ? 'sp-home' : '') + '">' + (isHome ? home() : (s.start ? pageTop() : '') + page()) + '</div><nav>' + tabs.map(t => b(tab === t ? '인물' : t, t, tab === t).replace('<button', '<button' + (t === '비밀' && s.secrets.some(x => !x.open && x.leaks.length) ? ' data-dot' : ''))).join('') + '</nav>';
     formBack(form);
     if (isHome){
-        asset();
+        if(c.dock!==3 || !matchMedia('(min-width:1080px)').matches)asset();
         const tape=root.querySelector('.mx-strip');
         if(tape && !matchMedia('(prefers-reduced-motion: reduce)').matches)requestAnimationFrame(()=>{
             if(!tape.isConnected)return;
-            const d=tape.scrollWidth-tape.clientWidth;
-            if(d>2){
-                const motion=tape.firstElementChild.animate([{transform:'translateX(0)'},{transform:'translateX(-'+d+'px)'}],{duration:Math.max(6500,d*65),direction:'alternate',iterations:Infinity,easing:'ease-in-out'});
-                tape.onmouseenter=tape.onfocusin=()=>motion.pause();
-                tape.onmouseleave=tape.onfocusout=()=>motion.play();
-            }
+            const line=tape.firstElementChild;
+            const copy=line.cloneNode(true);
+            copy.setAttribute('aria-hidden','true');
+            for(const button of copy.querySelectorAll('button'))button.tabIndex=-1;
+            tape.append(copy);
+            const width=line.getBoundingClientRect().width;
+            if(!width)return;
+            const motion=[line,copy].map(x=>x.animate([{transform:'translateX(0)'},{transform:'translateX(-100%)'}],{duration:Math.max(18000,width*65),iterations:Infinity}));
+            tape.onmouseenter=tape.onfocusin=()=>motion.forEach(x=>x.pause());
+            tape.onmouseleave=tape.onfocusout=()=>motion.forEach(x=>x.play());
         });
     }
     if (tab === '에셋')
@@ -2169,12 +2182,12 @@ function notePopup() {
     const r = $('send_form').getBoundingClientRect();
     // ＋ 메뉴는 ＋ 위, 주사위 · 선택지 줄을 가리지 않게 그 위에 띄운다
     const anchor = plus===true ? buttons.querySelector('[data-act="plus"]')?.getBoundingClientRect() : null;
-    const above = plus && !bar.hidden && bar.offsetHeight ? Math.min(r.top, bar.getBoundingClientRect().top) : r.top;
+    const above = plus && !bar.hidden && bar.offsetHeight && bar.getBoundingClientRect().top>160 ? Math.min(r.top, bar.getBoundingClientRect().top) : r.top;
     Object.assign(pop.style, {
         left: (anchor ? Math.max(4, anchor.left - 6) : r.left) + 'px',
         width: plus===true ? 'auto' : r.width + 'px',
         top: above - 6 + 'px',
-        maxHeight: Math.max(160, Math.min(innerHeight * 0.6, r.top - 14)) + 'px'
+        maxHeight: Math.max(160, Math.min(innerHeight * 0.68, above - 14)) + 'px'
     });
 }
 
@@ -2257,6 +2270,7 @@ async function act(e) {
         render();
         return;
     }
+    if(a==='dock60'){c.dock=i;c.layout=true;config();render();if(i&&innerWidth<1080)tell('넓은 화면에서 적용돼요.');return}
     if(a==='theme52'&&themeChoices[i]&&c.enabled){
         c.theme=themeChoices[i];
         config();render();decorate();return;
@@ -2390,17 +2404,35 @@ async function act(e) {
         return info('');
     if(a==='face57'){c.pixel=!i;c.thought=true;config();render();return}
     if(a==='self57'){plus='self';editor=false;controls();return}
+    if(a==='group60'){
+        pop.querySelectorAll('.groups60 button').forEach((button,j)=>button.setAttribute('aria-pressed',String(j===i)));
+        pop.querySelectorAll('.grid60 section').forEach((section,j)=>section.hidden=j!==i);
+        return;
+    }
+    if(a==='emo60'){
+        const grid=pop.querySelector('.grid60'),same=+grid.dataset.choice===i;
+        const level=same?(+grid.dataset.level%3)+1:1;
+        const before=grid.querySelector('[aria-pressed=true]');
+        if(before){
+            before.setAttribute('aria-pressed','false');
+            before.querySelector('svg').outerHTML=face(+grid.dataset.choice);
+        }
+        grid.dataset.choice=i;grid.dataset.level=level;
+        el.setAttribute('aria-pressed','true');el.querySelector('svg').outerHTML=face(i,level);
+        pop.querySelector('.power60').textContent=levelName(i,level)+'　'+'◆'.repeat(level)+'◇'.repeat(3-level)+'　기분 '+points(i,level);
+        return;
+    }
     if(a==='step57'){
         const el=$('score57'),v=clamp(Number(el.value)+i,-10,10);
-        el.value=(v>0?'+':'')+v;return;
+        el.value=(v>0?'+':'')+v;showAffinity60();return;
     }
     if(a==='set57'||a==='clear57'){
         if(a==='set57'){
             const target=$('who57').value, p=s.persons[s.names.indexOf(target)];
             const change=Number($('score57').value), thought=$('mind57').value.trim();
-            const choice=pop.querySelector('input[name=feeling57]:checked');
+            const grid=pop.querySelector('.grid60'),idx=+grid.dataset.choice,intensity=+grid.dataset.level,choice=idx>=0;
             if(!choice&&!change&&!thought)return tell('전달할 상태를 골라 주세요.');
-            s.pulse={thought,...(choice?{mood:25*Number(choice.value),feeling:faces57[choice.value],before:s.me.mood}:{}),...(change&&p?{target,change,from:p.mine}:{})};
+            s.pulse={thought,...(choice?{mood:points(idx,intensity),emotion:moodNames[idx],intensity,feeling:levelName(idx,intensity),before:s.me.mood}:{}),...(change&&p?{target,change,from:p.mine}:{})};
         }else delete s.pulse;
         plus=false;commit();tell(s.pulse?'다음 이야기 한 번에 전달해요.':'예약을 비웠어요.');return;
     }
@@ -2408,8 +2440,7 @@ async function act(e) {
     if (a === 'stage') return togglePanel('relation');
     if (a === 'thought') {
         if(person<0){plus='self';editor=false;controls();return;}
-        if(c.pixel&&!current().thought?.trim())return tell('아직 속마음이 없어요.');
-        c.pixel=!c.pixel;config();render();return;
+        return togglePanel('health');
     }
     if (a === 'rel') return togglePanel('relation');
     if (a === 'left' || a === 'right') {
@@ -2938,6 +2969,7 @@ function undraw(box) {
     if (!d)
         return;
     drawn.delete(box);
+    d.standalone?.remove();
     d.rewrite?.remove();
     d.hidden?.classList.remove('sp-hidden');
     for (const x of box.querySelectorAll('.sp-story,.mx-translate,.mx-output,.sp-callbar'))
@@ -2958,7 +2990,7 @@ function smsLines(text, who) {
 }
 
 function drawSms(box, m, el, d, translated, useTr = !!translated && c.trFirst) {
-    const id = Number(box.getAttribute('mesid')), prevBox = box.previousElementSibling, prevMsg = ctx().chat?.[id - 1];
+    const id = Number(box.getAttribute('mesid')), prevBox = userRow60(box), prevMsg = ctx().chat?.[id - 1];
     const r = useTr ? parse(translated) : parse(m.mes), cai = r.parts;
     const userBox = prevMsg?.is_user && prevBox?.matches('.mes[is_user="true"]');
     const mine = cai ? r.parts[1] : userBox ? parse(prevMsg.mes).body : '';
@@ -3024,9 +3056,10 @@ function drawMessage(box, m, seen) {
         const panel = element('');
         panel.removeAttribute('id');
         panel.className = 'sp-story sp-ui';
-        const prevBox = box.previousElementSibling, hide = prevBox?.matches('.mes[is_user="true"]') && (c.hide || split);
+        const prevBox = userRow60(box), hide = prevBox?.matches('.mes[is_user="true"]') && (c.hide || split);
         const original=hide && prevBox.querySelector('.mes_text');
         const draw = useTr => {
+            d.standalone?.remove();
             d.rewrite?.remove();
             d.rewrite=null;
             if(hide)prevBox.classList.add('sp-hidden');
@@ -3083,7 +3116,11 @@ function drawMessage(box, m, seen) {
                     return;
                 }
                 part.append(p);
-                panel.append(part);
+                if(mine){
+                    part.classList.add('standalone60');
+                    (box.querySelector('.mes_block') || box).prepend(part);
+                    d.standalone=part;
+                }else panel.append(part);
             });
             if (translated) {
                 panel.ondblclick = () => draw(!useTr);
@@ -3148,6 +3185,11 @@ function drawMessage(box, m, seen) {
         addTranslateButton(box, m);
 }
 
+function userRow60(box) {
+    const id = Number(box.getAttribute('mesid')) - 1;
+    if (!Number.isInteger(id) || id < 0 || !ctx().chat?.[id]?.is_user) return null;
+    return box.closest('#chat')?.querySelector('.mes[mesid="'+id+'"][is_user="true"]') || null;
+}
 function decorateNow() {
     const on = active() && s.start, chat = ctx().chat, seen = new Set(on ? s.seen.map(x => x.split('/')[0]) : []), look = on ? [
             c.cai,
@@ -3162,16 +3204,20 @@ function decorateNow() {
             undraw(box);
             continue;
         }
-        const d = drawn.get(box), key = look + '|' + (c.hide && seen.has(id)) + '|' + shownTr(m).length + '|' + (m.extra?.mx_line || '');
-        if (d && d.mes === m.mes && d.key === key && (!d.panel || d.panel.isConnected) && (!d.rewrite || d.rewrite.isConnected && d.rewrite.previousElementSibling===box.previousElementSibling?.querySelector(".mes_text")) && (!d.hidden || d.hidden === box.previousElementSibling))
+        const d = drawn.get(box), key = id + "|" + look + '|' + (c.hide && seen.has(id)) + '|' + shownTr(m).length + '|' + (m.extra?.mx_line || '');
+        if (d && d.mes === m.mes && d.key === key && (!d.panel || d.panel.isConnected) && d.userRow === userRow60(box)
+            && (!d.rewrite || d.rewrite.isConnected && d.rewrite.previousElementSibling === d.userRow?.querySelector('.mes_text'))
+            && (!d.standalone || d.standalone.isConnected && !d.userRow?.querySelector('.mes_text'))
+            && (!d.hidden || d.hidden === d.userRow))
             continue;
         undraw(box);
-        drawn.set(box, {
+        drawn.set(box, { userRow: userRow60(box),
             mes: m.mes,
             key
         });
         drawMessage(box, m, seen.has(id));
     }
+    for(const el of document.querySelectorAll('#chat .standalone60'))if(drawn.get(el.closest('.mes'))?.standalone!==el)el.remove();
     const rewrites=new Set([...document.querySelectorAll('#chat .mes[mesid]')].map(x=>drawn.get(x)?.rewrite).filter(Boolean));
     for(const node of document.querySelectorAll('#chat .mx-rewrite'))if(!rewrites.has(node))node.remove();
     // 답이 지워져 짝을 잃은 '접힌 입력'은 다시 보이게 한다
@@ -3585,7 +3631,9 @@ function mxStart() {
         new MutationObserver(records => {
             if (records.some(r => [...r.addedNodes].some(n => n.matches?.('.welcomePanel'))))
                 tidy();
-        }).observe(chat, { childList: true });
+            if (records.some(r => r.type === 'attributes' || [...r.addedNodes,...r.removedNodes].some(n =>
+                n.matches?.('.mes,.mes_text') || n.querySelector?.('.mes,.mes_text')))) decorate(50);
+        }).observe(chat, { childList: true, subtree:true, attributes:true, attributeFilter:['mesid','is_user'] });
         tidy();
     }
 }

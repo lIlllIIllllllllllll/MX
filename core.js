@@ -54,7 +54,7 @@ export const defaults = {
     enabled: true,
     theme: '딸기우유',
     layout: true,
-    cai: false,
+    cai: true,
     choices: 3,
     auto: true,
     art: true,
@@ -793,8 +793,10 @@ export function personChanges(people){
 export function consumePulse(s){
     const v=s.pulse;
     if(!v)return;
+    if(v.thought)s.me.localThought=v.thought;
     if(v.mood!=null){
         s.me.mood=v.mood;
+        s.me.emotion=v.emotion;s.me.intensity=v.intensity;
         s.me.delta.mood=v.mood-v.before;
     }
     const p=s.persons[s.names.indexOf(v.target)];
