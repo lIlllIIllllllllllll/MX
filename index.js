@@ -74,7 +74,7 @@ const select = (title, k, v, options) => '<label>' + esc(title) + '<select data-
 const input = (title, k, v, type = 'text') => '<label>' + esc(title) + '<input data-val="' + k + '" type="' + type + '" value="' + esc(v) + '"></label>';
 const toggle = (title, k, on) => '<label>' + esc(title) + '<input type=checkbox data-check="' + k + '" ' + (on ? 'checked' : '') + '></label>';
 const tell = notifyMX;
-let c, s, tab = '인물', person = 0, fold = false, ooc = false, pass = false, dice = 0, more = false, editor = false, month, day, turn = null, prev = null, note = '', activeChat = '', busy = false, started = false, nowTimer = 0, typedNow = true;
+let c, s, tab = '인물', person = 0, fold = false, ooc = false, pass = false, dice = 0, more = false, editor = false, plus = false, month, day, turn = null, prev = null, note = '', activeChat = '', busy = false, started = false, nowTimer = 0, typedNow = true;
 const root = element('sp-root', 'aside'), bar = element('sp-bar'), handle = element('sp-handle'), buttons = element('sp-buttons'), gear = element('sp-pref'), translator = element('sp-tr'), pop = element('sp-pop');
 pop.hidden = true;
 const tabs = [
@@ -262,6 +262,7 @@ function load() {
     tab = s.start ? '인물' : '시작';
     more = false;
     editor = false;
+    plus = false;
     ooc = false;
     dice = 0;
     pass = false;
@@ -574,8 +575,8 @@ function toolrow() {
         input.before(buttons);
     if (translator.previousElementSibling !== input)
         input.after(translator);
-    buttons.innerHTML = ib('plus', 'plus', '지시 · OOC') + (c.independentPhone!==false && s.names.length ? b('phone11','✉',false,'독립 연락창') : '');
-    buttons.querySelector('button').classList.toggle('active', editor || ooc);
+    buttons.innerHTML = ib('plus', 'plus', ooc ? 'OOC 끝내기' : 'OOC') + (c.independentPhone!==false && s.names.length ? b('phone11','✉',false,'독립 연락창') : '');
+    buttons.querySelector('button').classList.toggle('active', plus || ooc);
     translator.innerHTML = ib('tr', 'tr', '입력 번역' + (paid() ? ' · AI 1회' : ''));
     bar.hidden = !ooc && !c.quick;
 }
@@ -1305,7 +1306,7 @@ function page() {
         ].map((x, i) => b('mode:' + i, x, i === s.mode))) + (s.mode ? row(...s.names.map((n, i) => b('pick:' + i, n, s.picks[s.mode].includes(i)))) : '') + '<p>모브는 점원·행인 같은 배경으로만 등장해요. 허용해도 강제하지 않아요.</p>' + ruleNames.map((n, i) => toggle(n, 'rule' + i, s.rules[i])).join('')) + row('<input id=sp-new placeholder="인물 이름">', b('new', '추가'))) + routeBox();
     case '전개':
         // 글 쓰는 방식은 여기 한곳에 모은다
-        return box('<label>전개 속도 · '+esc(c.pace)+'<input type="range" min="0" max="3" step="1" data-opt="pace" value="'+Math.max(0,['기존','느긋','보통','빠름'].indexOf(c.pace))+'"></label><small>기존　·　느긋　·　보통　·　빠름</small>') + b('세부', '연락 · 세부') + box(toggle('내 말 다듬기', 'cai', c.cai) + '<small>짧게 친 내 말을 AI가 내 캐릭터 대사 · 행동으로 다듬어 답 맨 앞에 넣어요.</small>' + toggle('문체 · 살구빛 편지', 'literary', c.literary) + toggle('입력을 시도로 판정', 'attempt', c.attempt)) + box('<small>프리셋에 같은 지시가 있으면 \'기존\'으로 두세요.' + (c.cai ? ' 내 말 다듬기가 켜져 있어서 사칭 설정은 숨겼어요.' : '') + '</small>' + Object.entries(styleOpts).filter(([k]) => k!=='pace' && !(c.cai && k === 'imp')).map(([k, [n, ...a]]) => select(n, k, c[k], [
+        return b('note', '작가 노트 · 장면 지시', editor, '이 장면 동안 · 계속 적용할 지시와 저장한 지시') + box('<label>전개 속도 · '+esc(c.pace)+'<input type="range" min="0" max="3" step="1" data-opt="pace" value="'+Math.max(0,['기존','느긋','보통','빠름'].indexOf(c.pace))+'"></label><small>기존　·　느긋　·　보통　·　빠름</small>') + b('세부', '연락 · 세부') + box(toggle('내 말 다듬기', 'cai', c.cai) + '<small>짧게 친 내 말을 AI가 내 캐릭터 대사 · 행동으로 다듬어 답 맨 앞에 넣어요.</small>' + toggle('문체 · 살구빛 편지', 'literary', c.literary) + toggle('입력을 시도로 판정', 'attempt', c.attempt)) + box('<small>프리셋에 같은 지시가 있으면 \'기존\'으로 두세요.' + (c.cai ? ' 내 말 다듬기가 켜져 있어서 사칭 설정은 숨겼어요.' : '') + '</small>' + Object.entries(styleOpts).filter(([k]) => k!=='pace' && !(c.cai && k === 'imp')).map(([k, [n, ...a]]) => select(n, k, c[k], [
             '기존',
             ...a
         ])).join(''));
@@ -1362,8 +1363,11 @@ function controls() {
     }[risk] || '안전') + '</em>' + esc(t) + '</button>').join('') + '</div>' : '';
     bar.innerHTML = ooc ? '<div class=mx-ooc><b>OOC</b><span>이야기는 멈춰 있어요</span>' + toggle('상태 전달', 'pass', pass) + b('ooc', '끝내기') + '</div>' : choices;
     const shared = s.secrets.filter(x => x.kind === '둘만' && !x.open).length;
-    if (editor)
-        pop.innerHTML = '<header>' + icon('note') + '<b>지시</b>' + b('ooc', ooc ? 'OOC 끝내기' : 'OOC', ooc, 'OOC로 말하기') + ib('note', 'close', '닫기') + '</header>' + [
+    // ＋는 OOC만 연다. 작가 노트 · 장면 지시는 전개 탭의 버튼으로 연다
+    if (plus)
+        pop.innerHTML = '<div class=mx-plus>' + b('ooc', ooc ? 'OOC 끝내기' : 'OOC로 말하기', ooc, '이야기를 멈추고 AI에게 직접 말해요') + '</div>';
+    else if (editor)
+        pop.innerHTML = '<header>' + icon('note') + '<b>작가 노트 · 장면 지시</b>' + ib('note', 'close', '닫기') + '</header>' + [
             [
                 '이 장면 동안',
                 '예) 둘이 우산 하나로 걷는 장면을 천천히',
@@ -2026,14 +2030,18 @@ function notePopup() {
     const form = $('send_form');
     if (form)
         document.body.style.setProperty('--mx-form-h', form.offsetHeight + 'px');
-    pop.hidden = !editor || !active() || !s.start;
+    pop.hidden = !(editor || plus) || !active() || !s.start;
+    pop.classList.toggle('mx-plusmenu', plus);
     if (pop.hidden)
         return;
     const r = $('send_form').getBoundingClientRect();
+    // ＋ 메뉴는 ＋ 위, 주사위 · 선택지 줄을 가리지 않게 그 위에 띄운다
+    const anchor = plus ? buttons.querySelector('[data-act="plus"]')?.getBoundingClientRect() : null;
+    const above = plus && !bar.hidden && bar.offsetHeight ? Math.min(r.top, bar.getBoundingClientRect().top) : r.top;
     Object.assign(pop.style, {
-        left: r.left + 'px',
-        width: r.width + 'px',
-        top: r.top - 6 + 'px',
+        left: (anchor ? Math.max(4, anchor.left - 6) : r.left) + 'px',
+        width: plus ? 'auto' : r.width + 'px',
+        top: above - 6 + 'px',
         maxHeight: Math.max(160, Math.min(innerHeight * 0.6, r.top - 14)) + 'px'
     });
 }
@@ -2075,6 +2083,7 @@ function selectFeedback() {
             s.notes[0] += (s.notes[0] ? '\n' : '') + '(OOC: "' + quote + '" ' + (action === 'erase' ? 'treat this as never having happened. ' : action === 'correct' ? 'correct it to: ' : '') + fix + ')';
             persist();
             editor = true;
+            plus = false;
             controls();
             notePopup();
             sel.removeAllRanges();
@@ -2279,15 +2288,23 @@ async function act(e) {
         go('인물');
         return;
     }
-    if (a === 'note' || a === 'plus') {
+    if (a === 'plus') {
+        plus = !plus;
+        editor = false;
+        controls();
+        requestAnimationFrame(notePopup);
+        return;
+    }
+    if (a === 'note') {
         editor = !editor;
+        plus = false;
         controls();
         if (editor)
             pop.querySelector('textarea')?.focus({ preventScroll: true });
         return;
     }
     if (a === 'ooc') {
-        editor = false;
+        editor = plus = false;
         ooc = !ooc;
         dice = 0;
         pass = false;
@@ -3296,6 +3313,7 @@ function setup() {
     window.addEventListener('resize', notePopup);
     if ($('send_form'))
         new ResizeObserver(notePopup).observe($('send_form'));
+    new ResizeObserver(notePopup).observe(bar);
     // 선택지 줄 : 스크롤바 없이, 마우스 휠을 굴리면 옆으로 넘어간다
     document.addEventListener('wheel', e => {
         const menu = document.body.classList.contains('sp-layout') && matchMedia('(min-width:1080px)').matches
@@ -3307,8 +3325,8 @@ function setup() {
         row.scrollLeft += e.deltaY * (e.deltaMode===1?16:e.deltaMode===2?row.clientWidth:1);
     }, { passive: false });
     document.addEventListener('keydown', e => {
-        if (e.key === 'Escape' && editor && active()) {
-            editor = false;
+        if (e.key === 'Escape' && (editor || plus) && active()) {
+            editor = plus = false;
             controls();
         }
     });

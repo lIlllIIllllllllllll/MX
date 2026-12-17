@@ -4531,3 +4531,15 @@ body.sp-live[data-sp-theme="메신저"] #sp-root .mx11card,body.sp-live[data-sp-
 #sp-root .mx-opening .mx11line b{flex:0 0 33%}
 #sp-root .mx-repair p{margin:4px 0;color:var(--berry)}
 #sp-root .mx-repair button{background:var(--berry);color:var(--paper)}
+
+/* 0.5.3 · ＋는 OOC 버튼 하나만 */
+#sp-pop.mx-plusmenu {
+    padding: 6px;
+    min-width: 0;
+}
+#sp-pop .mx-plus {
+    display: flex;
+}
+#sp-pop .mx-plus button {
+    white-space: nowrap;
+}
