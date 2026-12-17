@@ -33,7 +33,7 @@ import {
     langEn,
     stripPetal,
     logCash
-} from './core.js?v=0424';
+} from './core.js?v=0425';
 import {
     DAY,
     clockOf as fmt,
@@ -46,7 +46,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0424';
+} from './time.js?v=0425';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -273,7 +273,7 @@ const face = f => '<img class="mx-cat" src="' + fileURL('mascot_' + f + '.webp')
 // 미트볼콘 : 빈 자리와 안내 화면에 무작위로 하나씩 (대화를 바꿀 때까지는 같은 그림)
 const CONS = [
     'hi', 'heart', 'blanket', 'box', 'focus', 'gasp', 'groom', 'pray', 'proud', 'roll', 'sad', 'sulk', 'tongue', 'blank'
-].map(n => 'con/' + n + '.webp').concat(['happy', 'idle', 'party', 'sad', 'sleep', 'surprise', 'think'].map(n => 'mascot_' + n + '.webp'));
+].map(n => 'meatcon/' + n + '.webp').concat(['happy', 'idle', 'party', 'sad', 'sleep', 'surprise', 'think'].map(n => 'mascot_' + n + '.webp'));
 const conPick = new Map();
 const con = (slot, cls = '') => {
     if (!conPick.has(slot))
