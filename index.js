@@ -2914,6 +2914,7 @@ function undraw(box) {
     if (!d)
         return;
     drawn.delete(box);
+    d.rewrite?.remove();
     d.hidden?.classList.remove('sp-hidden');
     for (const x of box.querySelectorAll('.sp-story,.mx-translate,.mx-output,.sp-callbar'))
         x.remove();
@@ -3000,7 +3001,11 @@ function drawMessage(box, m, seen) {
         panel.removeAttribute('id');
         panel.className = 'sp-story sp-ui';
         const prevBox = box.previousElementSibling, hide = prevBox?.matches('.mes[is_user="true"]') && (c.hide || split);
+        const original=hide && prevBox.querySelector('.mes_text');
         const draw = useTr => {
+            d.rewrite?.remove();
+            d.rewrite=null;
+            if(hide)prevBox.classList.add('sp-hidden');
             panel.replaceChildren();
             const r = useTr ? parse(translated) : {
                 parts,
@@ -3042,6 +3047,17 @@ function drawMessage(box, m, seen) {
                 } catch {
                     p.textContent = text;
                 }
+                // Keep the native message and its edit controls intact.
+                if(mine && original && text?.trim()){
+                    const rewrite=document.createElement('div');
+                    rewrite.className='mx-rewrite';
+                    rewrite.append(p);
+                    if(translated)rewrite.ondblclick=()=>draw(!useTr);
+                    original.after(rewrite);
+                    d.rewrite=rewrite;
+                    prevBox.classList.remove('sp-hidden');
+                    return;
+                }
                 part.append(p);
                 panel.append(part);
             });
@@ -3077,8 +3093,12 @@ function drawMessage(box, m, seen) {
             }
             if (hide) {
                 const a = document.createElement('button');
-                a.textContent = '내 입력 보기 · 접기';
-                a.onclick = () => prevBox.classList.toggle('sp-hidden');
+                a.textContent=d.rewrite?'내 원래 입력 보기':'내 입력 보기 · 접기';
+                a.onclick=()=>{
+                    if(!d.rewrite)return prevBox.classList.toggle('sp-hidden');
+                    d.rewrite.hidden=!d.rewrite.hidden;
+                    a.textContent=d.rewrite.hidden?'다듬은 내 대사 보기':'내 원래 입력 보기';
+                };
                 panel.append(a);
             }
         };
@@ -3119,7 +3139,7 @@ function decorateNow() {
             continue;
         }
         const d = drawn.get(box), key = look + '|' + (c.hide && seen.has(id)) + '|' + shownTr(m).length + '|' + (m.extra?.mx_line || '');
-        if (d && d.mes === m.mes && d.key === key && (!d.panel || d.panel.isConnected) && (!d.hidden || d.hidden === box.previousElementSibling))
+        if (d && d.mes === m.mes && d.key === key && (!d.panel || d.panel.isConnected) && (!d.rewrite || d.rewrite.isConnected && d.rewrite.previousElementSibling===box.previousElementSibling?.querySelector(".mes_text")) && (!d.hidden || d.hidden === box.previousElementSibling))
             continue;
         undraw(box);
         drawn.set(box, {
@@ -3128,6 +3148,8 @@ function decorateNow() {
         });
         drawMessage(box, m, seen.has(id));
     }
+    const rewrites=new Set([...document.querySelectorAll('#chat .mes[mesid]')].map(x=>drawn.get(x)?.rewrite).filter(Boolean));
+    for(const node of document.querySelectorAll('#chat .mx-rewrite'))if(!rewrites.has(node))node.remove();
     // 답이 지워져 짝을 잃은 '접힌 입력'은 다시 보이게 한다
     const kept = new Set([...document.querySelectorAll('#chat .mes[mesid]')].map(x => drawn.get(x)?.hidden).filter(Boolean));
     for (const x of document.querySelectorAll('#chat .mes.sp-hidden'))

@@ -4267,3 +4267,21 @@ body #sp-root .sp-stage button.pixel:after{border-bottom:2px solid #5c4852;borde
 #sp-pop .self57 header{border:0;padding:0}
 #sp-pop .self57 .heart57 button{min-width:30px}
 #sp-pop .self57 .heart57 b{white-space:nowrap}
+
+/* Split narration belongs on the original user row. */
+#chat .mes[is_user="true"]:has(.mx-rewrite){flex-direction:row-reverse!important}
+#chat .mes[is_user="true"]:has(.mx-rewrite) .ch_name{justify-content:flex-end}
+#chat .mes[is_user="true"]:not(:has(.edit_textarea)) .mes_text:has(+.mx-rewrite:not([hidden])){display:none!important}
+#chat .mx-rewrite[hidden],#chat .mes:has(.edit_textarea) .mx-rewrite{display:none!important}
+#chat .mes[is_user="true"] .mx-rewrite{
+    box-sizing:border-box;width:fit-content;max-width:88%;margin:4px 0 6px auto;
+    border-radius:17px 5px 17px 17px;padding:10px 15px;
+    background:color-mix(in srgb,var(--berry,#cf8196) 15%,var(--paper,#fff8fa));
+    color:var(--ink,#483442);font-size:var(--mainFontSize,1rem);
+    line-height:1.65;overflow-wrap:anywhere;text-align:start;letter-spacing:normal;
+}
+#chat .mx-rewrite .sp-text:not(.sp-fmt){white-space:pre-wrap}
+#chat .mx-rewrite p{margin:0 0 .7em}
+#chat .mx-rewrite p:last-child{margin-bottom:0}
+body[data-sp-theme="메신저"] #chat .mes[is_user="true"] .mx-rewrite{background:#50517a;color:#f4f3f8}
+#chat .mx-rewrite :is(q,p,span){color:inherit}
