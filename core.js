@@ -9,7 +9,7 @@ import {
     skipTo,
     holiday,
     repeatsOn
-} from './time.js?v=0430';
+} from './time.js?v=0431';
 export {
     dateOf,
     toMin
@@ -374,7 +374,7 @@ export function prompt(s, c, ooc, pass, dice, recent) {
     out.push(...secretLines(s));
     const schema = [];
     if (c.auto) {
-        schema.push('minutes:elapsed in this reply (not plans/flashbacks)' + (c.step ? '' : ' or jump:[days later,"HH:MM"] if the scene skips ahead') + ',place,weather');
+        schema.push('minutes:elapsed in this reply (not plans/flashbacks)' + (c.step ? '' : ' or jump:[days later,"HH:MM"] if the scene skips ahead') + ',place,weather (both in Korean)');
         if (c.plan)
             schema.push('event:[day as said (tomorrow, in 3 days, next Fri, 12-25…),AM/PM/any,Korean title] for any plan, even vague (several: [[…],[…]]),promise:Korean pledge with no day,kept:[listed promises just kept or dropped]');
         if (c.money)

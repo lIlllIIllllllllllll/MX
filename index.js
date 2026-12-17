@@ -34,7 +34,7 @@ import {
     stripPetal,
     logCash,
     petalBlocks
-} from './core.js?v=0430';
+} from './core.js?v=0431';
 import {
     DAY,
     clockOf as fmt,
@@ -47,7 +47,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0430';
+} from './time.js?v=0431';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',

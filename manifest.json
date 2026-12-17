@@ -1,6 +1,6 @@
 {
   "display_name": "미트볼 X",
-  "version": "0.4.30",
+  "version": "0.4.31",
   "js": "index.js",
   "css": "style.css",
   "loading_order": 120,

@@ -771,6 +771,17 @@ body.sp-layout #chat .mes[is_user="true"] .mes_text {
     }
 }
 
+/* 중간 폭 화면 : 판이 채팅 글을 덮지 않게 채팅을 판 왼쪽으로 좁힌다 */
+@media (min-width:721px) and (max-width:1079px) {
+    body.sp-live:not(.sp-fold) #sheld {
+        width: calc(100vw - var(--sp-side) - 34px)!important;
+        max-width: none!important;
+        margin: 0 0 0 8px!important;
+        left: 0!important;
+        right: auto!important;
+    }
+}
+
 @media (max-width:720px) {
     /* 휴대폰 : 입력창 바로 위에 뜨는 판, 양옆을 꽉 채우고 입력창은 가리지 않는다 */
     #sp-root {
