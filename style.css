@@ -382,8 +382,7 @@ body.sp-layout #chat .mes[is_user="true"] .mes_text {
 
 .sp-rel,
 .sp-switch,
-.sp-gauges,
-.sp-mood {
+.sp-gauges {
     position: absolute;
     display: flex;
     gap: 4px;
@@ -440,72 +439,6 @@ body.sp-layout #chat .mes[is_user="true"] .mes_text {
 .sp-gauges u {
     width: 100%;
     border-radius: 10px;
-}
-
-.sp-mood {
-    left: 10px;
-    bottom: 16px;
-    align-items: end;
-    max-width: 70%;
-    overflow: auto;
-}
-
-.sp-mood strong {
-    writing-mode: horizontal-tb;
-    letter-spacing: .12em;
-    font-size: 18px;
-    text-shadow: 0 0 6px #fff;
-    max-height: 135px;
-}
-
-.sp-mood div {
-    display: grid;
-    grid-template-rows: repeat(2,34px);
-    grid-auto-flow: column;
-    gap: 5px;
-}
-
-#sp-root .sp-mood div button {
-    width: 34px;
-    background: color-mix(in srgb,var(--glow) 48%,#fff8e8);
-    box-shadow: inset 0 0 0 1px #fff8;
-    font-size: 19px;
-}
-
-#sp-root .sp-mood>button {
-    padding: 3px;
-    background: #66374955;
-    height: 73px;
-    width: 18px;
-    font-size: 11px;
-}
-
-.sp-think {
-    position: absolute;
-    top: 21%;
-    right: 8%;
-    max-width: 65%;
-    font-size: 13px;
-    padding: 8px;
-    background: #fff1d1;
-    border: 2px solid #754c39;
-    box-shadow: 0 0 0 2px #edae75;
-    border-radius: 5px;
-    animation: sp-appear 7s both;
-    pointer-events: none;
-}
-
-.sp-think:after {
-    content: '';
-    position: absolute;
-    bottom: -7px;
-    left: 32%;
-    transform: rotate(45deg);
-    width: 10px;
-    height: 10px;
-    border: solid #754c39;
-    border-width: 0 2px 2px 0;
-    background: #fff1d1;
 }
 
 @keyframes sp-appear {
@@ -806,10 +739,6 @@ body.sp-layout #chat .mes[is_user="true"] .mes_text {
     .sp-tape span {
         animation: none;
     }
-
-    .sp-think {
-        animation: none;
-    }
 }
 
 #sp-root:has(.sp-home) {
@@ -885,7 +814,7 @@ body.sp-live #send_textarea {
     font-size: 13px;
 }
 
-#sp-root .sp-stage :is(.sp-switch,.sp-rel,.sp-mood,.sp-gauges) {
+#sp-root .sp-stage :is(.sp-switch,.sp-rel,.sp-gauges) {
     filter: none;
     max-width: 100%;
     align-items: center;
@@ -929,34 +858,6 @@ body.sp-live #send_textarea {
 #sp-root .sp-switch button:nth-child(2) {
     font-size: 16px;
     font-weight: 700;
-}
-
-#sp-root .sp-mood {
-    justify-self: end;
-    overflow: auto;
-}
-
-#sp-root .sp-mood strong {
-    writing-mode: horizontal-tb;
-    letter-spacing: 0;
-    font-size: 12px;
-    text-shadow: none;
-    background: color-mix(in srgb,var(--glow) 25%,var(--paper));
-    padding: 3px 8px;
-    border-radius: 20px;
-    white-space: nowrap;
-}
-
-#sp-root .sp-mood div {
-    display: flex;
-}
-
-#sp-root .sp-mood button {
-    width: auto;
-    height: auto;
-    font-size: 13px;
-    box-shadow: none;
-    background: transparent;
 }
 
 #sp-root .sp-rel,
@@ -1232,11 +1133,6 @@ body.sp-live #chat .mes_media_wrapper:empty {
     white-space: nowrap;
 }
 
-#sp-root .sp-mood {
-    min-width: 0;
-    max-width: 140px;
-}
-
 #sp-root .sp-sky,
 #sp-root .sp-pockets {
     background: color-mix(in srgb,var(--berry) 6%,var(--paper));
@@ -1390,7 +1286,7 @@ body.sp-live #chat .mes_text {
     inset: 0;
 }
 
-#sp-root .sp-stage :is(.sp-switch,.sp-rel,.sp-mood,.sp-gauges) {
+#sp-root .sp-stage :is(.sp-switch,.sp-rel,.sp-gauges) {
     position: absolute;
     z-index: 2;
     color: #30272d;
@@ -1457,45 +1353,8 @@ body.sp-live #chat .mes_text {
     width: 100%;
 }
 
-#sp-root .sp-stage .sp-mood {
-    left: 10px;
-    bottom: 14px;
-    align-items: flex-end;
-    max-width: 68%;
-    overflow: auto;
-}
-
-#sp-root .sp-stage .sp-mood strong {
-    writing-mode: horizontal-tb;
-    letter-spacing: .1em;
-    font-size: 17px;
-    background: none;
-    padding: 3px;
-}
-
-#sp-root .sp-stage .sp-mood div {
-    display: grid;
-    grid-template-rows: repeat(2,32px);
-    gap: 4px;
-}
-
-#sp-root .sp-stage .sp-mood div button {
-    width: 32px;
-    background: color-mix(in srgb,var(--glow) 46%,#fff9ef);
-    font-size: 18px;
-    border-radius: 8px;
-}
-
-#sp-root .sp-stage .sp-mood>button {
-    height: 68px;
-    width: 20px;
-    background: #fff8;
-}
-
 #sp-root #sp-info,
-#sp-root .sp-think {
-    z-index: 4;
-}
+
 
 #sp-root .sp-pockets button:before {
     display: none;
@@ -1549,8 +1408,7 @@ body.sp-live #chat .mes_text {
 
 #sp-root .sp-stage .sp-rel button,
 #sp-root .sp-stage .sp-switch button,
-#sp-root .sp-stage .sp-gauges button,
-#sp-root .sp-stage .sp-mood strong {
+#sp-root .sp-stage .sp-gauges button {
     text-shadow: 0 0 3px white,0 0 6px white,0 1px 2px white;
 }
 
@@ -3975,9 +3833,7 @@ body #sp-bar {
 body #sp-root {
     overflow-x: hidden;
 }
-body #sp-root .sp-think {
-    overflow-wrap: anywhere;
-}
+
 
 /* ── 0.4.24 미트볼콘 ── */
 .mx-con {
@@ -4143,76 +3999,10 @@ body #sp-root .sp-portraits .sp-fallback img.mx-con {
     cursor: default;
 }
 
-/* ── 0.4.32 속마음 말풍선 · 무드렛 ── */
-body #sp-root .sp-stage .sp-think {
-    top: 17%;
-    right: 7%;
-    max-width: 62%;
-    padding: 9px 13px 10px;
-    font-size: 13px;
-    line-height: 1.5;
-    color: #4a3640;
-    background: #fffdfb;
-    border: 2px solid #f1b9c9;
-    box-shadow: 0 3px 0 #f6d5de, 0 6px 14px #b0607a26;
-    border-radius: 18px 18px 18px 6px;
-    animation: mxThink 8s cubic-bezier(.3,1.4,.5,1) both;
-}
-body #sp-root .sp-stage .sp-think.mx-again {
-    animation: mxThink 8s cubic-bezier(.3,1.4,.5,1) both;
-    animation-name: mxThink2;
-}
 /* 꼬리 : 생각 방울 두 개 */
-body #sp-root .sp-stage .sp-think:after {
-    left: 14px;
-    bottom: -11px;
-    width: 9px;
-    height: 9px;
-    transform: none;
-    border: 2px solid #f1b9c9;
-    border-radius: 50%;
-    background: #fffdfb;
-    box-shadow: -7px 8px 0 -3px #fffdfb, -7px 8px 0 -1px #f1b9c9;
-}
+
 /* 반짝이 */
-body #sp-root .sp-stage .sp-think:before {
-    content: '✦';
-    position: absolute;
-    top: -9px;
-    right: -6px;
-    font-size: 13px;
-    color: #f39ab6;
-    text-shadow: -14px -2px 0 #ffd27a;
-    transform: rotate(12deg);
-}
-@keyframes mxThink {
-    0% { opacity: 0; transform: scale(.6) translateY(8px); }
-    6%, 88% { opacity: 1; transform: none; }
-    100% { opacity: 0; transform: translateY(-4px); }
-}
-@keyframes mxThink2 {
-    0% { opacity: 0; transform: scale(.6) translateY(8px); }
-    6%, 88% { opacity: 1; transform: none; }
-    100% { opacity: 0; transform: translateY(-4px); }
-}
 
-body #sp-root .mx-tile {
-    display: inline-grid;
-    place-items: center;
-    flex: none;
-    width: 28px;
-    height: 28px;
-    border-radius: 9px;
-    background: linear-gradient(160deg, color-mix(in srgb, var(--tile) 70%, #fff), var(--tile));
-    border: 2px solid #fff;
-    box-shadow: 0 2px 0 color-mix(in srgb, var(--tile) 60%, #4a3640), 0 3px 8px #4a364022;
-}
-body #sp-root .mx-tile svg {
-    width: 21px;
-    height: 21px;
-}
-
-/* 무드렛 설명 · 속마음 없을 때 안내 : 작은 카드 */
 body #sp-root #sp-info {
     left: 8%;
     top: auto;
@@ -4234,7 +4024,7 @@ body #sp-root #sp-info::first-line {
     color: #b0607a;
 }
 
-/* ── 0.4.33 선택지 한 줄 가로 스크롤 · 심즈 무드렛 · 속마음 맨 위 ── */
+
 body #sp-bar .sp-choices {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -4256,111 +4046,6 @@ body #sp-bar .sp-choices button:first-child {
 }
 
 /* 속마음 : 그림 맨 위 가운데, 얼굴을 가리지 않게 */
-body #sp-root .sp-stage .sp-think {
-    top: 6px;
-    left: 0;
-    right: 0;
-    bottom: auto;
-    margin: 0 auto;
-    width: max-content;
-    max-width: 52%;
-    padding: 6px 11px 7px;
-    font-size: 12.5px;
-    z-index: 4;
-    border-radius: 16px;
-}
-body #sp-root .sp-stage .sp-think:after {
-    left: 50%;
-    margin-left: -4px;
-    box-shadow: 4px 9px 0 -3px #fffdfb, 4px 9px 0 -1px #f1b9c9;
-}
-
-/* 무드렛 : 네모 타일만 나란히, 누르면(마우스 올리면) 카드 */
-body #sp-root .sp-stage .sp-mood.mx-moods {
-    display: flex;
-    flex-direction: row;
-    align-items: flex-end;
-    gap: 5px;
-    overflow: visible;
-    max-width: 70%;
-    z-index: 5;
-}
-body #sp-root .sp-stage .mx-ml {
-    position: relative;
-    width: auto;
-    height: auto;
-    padding: 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    cursor: pointer;
-    transition: transform .18s cubic-bezier(.3,1.6,.5,1);
-}
-body #sp-root .sp-stage .mx-ml:hover,
-body #sp-root .sp-stage .mx-ml.on {
-    transform: translateY(-2px);
-}
-body #sp-root .sp-stage .mx-ml.on>.mx-tile {
-    outline: 2px solid #5b8fd6;
-    outline-offset: 1px;
-}
-body #sp-root .sp-stage .mx-card {
-    display: none;
-    position: absolute;
-    left: 0;
-    bottom: calc(100% + 8px);
-    width: max-content;
-    max-width: min(240px, 72vw);
-    gap: 9px;
-    align-items: flex-start;
-    padding: 9px 12px 9px 9px;
-    text-align: left;
-    color: #2f3a4a;
-    text-shadow: none;
-    font-weight: 400;
-    background: #fbfdff;
-    border: 1.5px solid #cfdcee;
-    border-radius: 10px;
-    box-shadow: 0 6px 18px #2f3a4a2e;
-    pointer-events: none;
-}
-body #sp-root .sp-stage .mx-ml:hover>.mx-card,
-body #sp-root .sp-stage .mx-ml.on>.mx-card {
-    display: flex;
-}
-body #sp-root .sp-stage .mx-card .mx-tile {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-}
-body #sp-root .sp-stage .mx-card .mx-tile svg {
-    width: 25px;
-    height: 25px;
-}
-body #sp-root .sp-stage .mx-card>span {
-    display: grid;
-    gap: 1px;
-    white-space: normal;
-}
-body #sp-root .sp-stage .mx-card b {
-    font-size: 14px;
-    font-weight: 700;
-}
-body #sp-root .sp-stage .mx-card em {
-    font-style: normal;
-    font-size: 11.5px;
-    color: #4f86cf;
-}
-body #sp-root .sp-stage .mx-card small {
-    font-size: 12px;
-    color: #45505f;
-}
-body #sp-root .sp-stage .mx-card u {
-    text-decoration: none;
-    font-size: 11px;
-    color: #8a93a0;
-    margin-top: 2px;
-}
 
 /* 답 만드는 동안 : 지난 선택지 숨김 · 다듬을 내 입력 미리 접기 */
 body.mx-gen #sp-bar .sp-choices,
@@ -4402,18 +4087,11 @@ body #sp-root .sp-sky span{max-width:33%;text-overflow:ellipsis;overflow:hidden;
 body #sp-root .sp-home .mx-strip{display:block;overflow:auto;scrollbar-width:none;padding:0;min-height:27px;white-space:nowrap}
 body #sp-root .mx-strip span{display:inline-flex;min-width:100%;animation:none;justify-content:space-around;gap:6px}
 body #sp-root .mx-strip button{padding:4px 6px;white-space:nowrap;background:transparent;border:0;color:inherit;font-size:12px;min-height:26px}
-body #sp-root .sp-stage .sp-think,body #sp-root .sp-stage .sp-think.mx-again{animation:none!important;opacity:1!important;transform:none!important;pointer-events:none;max-width:46%;font-size:12px}
+
 body #sp-root .sp-stage .sp-rel button,body #sp-root .sp-stage .sp-switch,body #sp-root .sp-stage .sp-gauges{background:#fff7f1ae;backdrop-filter:blur(5px);border-radius:9px;color:#493644;padding:3px 5px;gap:4px;text-shadow:none}
 body #sp-root .sp-stage .sp-gauges small{display:block;font-size:11px;color:#493644}
 body #sp-root .sp-stage .sp-gauges button{color:#493644;font-size:11px}
-body #sp-root .sp-stage .sp-mood.mx-moods{gap:3px}
-body #sp-root .sp-stage .mx-lead,body #sp-root .sp-stage .mx-folded{background:linear-gradient(#5280e1,#203ebe);color:white;writing-mode:vertical-rl;letter-spacing:1px;height:auto;max-height:116px;overflow:hidden;border:1px solid white;box-shadow:0 2px 3px #22376e70;padding:6px 5px;border-radius:7px;font-size:13px;font-weight:750}
-body #sp-root .sp-stage .mx-folded{background:linear-gradient(#c6e760,#5bad31);width:9px;min-width:0;height:32px;padding:0}
-body #sp-root .sp-stage .mx-ml .mx-card{width:min(204px,54vw);padding:0;border-radius:6px;overflow:hidden;color:#173b70}
-body #sp-root .sp-stage .mx-ml .mx-card>span{width:100%;display:block;padding:0 10px 8px}
-body #sp-root .mx-ml .mx-card b{display:block;background:linear-gradient(#477bea,#183ec7);color:white;padding:5px 10px;margin:0 -10px 7px}
-body #sp-root .mx-ml .mx-card :is(em,small,u){display:block;margin:4px 0;font-size:13px;color:#153873}
-body #sp-root .mx-ml .mx-card em{color:#1685d5}
+
 #sp-root .mx11panel{padding:9px 0 12px;position:relative;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
 #sp-root .mx11panel header,#mx11phone header,#mx11phone footer{display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-bottom:7px}
 #sp-root .mx11panel button{font-size:13px;margin:2px;padding:5px 7px}
@@ -4467,10 +4145,7 @@ body #sp-root .sp-content:not(.sp-home) .mx-sec-v:not(.show){background:linear-g
 #sp-root .mx-sec .mx11pet{width:40px;position:relative;float:right;z-index:2;margin:-7px 6px -12px 0}
 #sp-root .mx11panel>.mx11pet{margin-top:-35px;margin-right:36px}
 #sp-root .mx11card>.mx11pet{margin:0;width:55px;height:55px}
-body #sp-root .sp-stage .sp-think{top:auto;bottom:16px;max-width:42%;left:17%;right:0;line-height:1.25;max-height:4.6em;overflow:auto;scrollbar-width:thin;pointer-events:auto}
-body #sp-root .sp-stage:has(.mx-folded) .sp-think{bottom:55px;left:22%}
-body #sp-root .sp-stage .mx-lead{white-space:nowrap;line-height:1.2}
-body #sp-root .sp-stage .mx-moods .mx-ml:nth-of-type(3) .mx-card{left:-40px}
+
 body #sp-root .mx11panel .mx11split input{min-width:0}
 body #sp-root .mx11panel .sp-row input#sp-item{min-width:0;flex:1}
 body #sp-root[data-page="전개"] input[type=range]{accent-color:#b95a7d;max-width:58%}
@@ -4480,15 +4155,13 @@ body #sp-root .sp-home .mx-strip button{flex-shrink:0}
 @media(prefers-reduced-motion:reduce){body #sp-root .sp-home .mx-strip{overflow-x:auto}}
 
 body.sp-live #nonQRFormItems:has(#sp-buttons){padding-top:1px}
-body #sp-root .sp-stage .sp-think[hidden]{display:none!important}
-body #sp-root .sp-stage .sp-think{max-width:38%;left:13%;bottom:55px}
-body #sp-root .sp-stage .sp-think:before,body #sp-root .sp-stage .sp-think:after{display:none}
+
 body #sp-root .mx11panel input[data-val="p.wear"],body #sp-root .mx11panel input[data-val="p.body"]{max-width:74%;width:74%}
 body #sp-root .sp-content:not(.sp-home) .mx-sec-v.show{background:#fff6e9;color:#5d3945}
 body #sp-root .mx-sec-v.show span{color:#5d3945}
 body #sp-root .mx11panel header{margin-bottom:8px}
 
-body #sp-root .sp-stage:not(:has(.sp-portraits > img:not([hidden]))) .sp-think{top:4px;bottom:auto;left:0;max-width:42%;max-height:3.4em;padding:4px 7px}
+
 body #sp-root .sp-stage:not(:has(.sp-portraits > img:not([hidden]))) .sp-fallback{transform:translateY(15px)}
 /* C테는 그대로 둔 채 MX가 켜져 있을 때만 적용하는 화면 스타일 */
 body.sp-live[data-sp-theme="세이지"]{--sp-paper:#fffef9;--sp-ink:#343c38;--sp-accent:#486b60;--sp-bg:#e1e8e1}
@@ -4532,7 +4205,7 @@ body.sp-live[data-sp-theme="메신저"] #sp-root .mx11card,body.sp-live[data-sp-
 #sp-root .mx-repair p{margin:4px 0;color:var(--berry)}
 #sp-root .mx-repair button{background:var(--berry);color:var(--paper)}
 
-/* 0.5.3 · ＋는 OOC 버튼 하나만 */
+
 #sp-pop.mx-plusmenu {
     padding: 6px;
     min-width: 0;
@@ -4559,3 +4232,38 @@ body.sp-live[data-sp-theme="메신저"] #sp-root .mx11card,body.sp-live[data-sp-
     min-width: 0;
     white-space: nowrap;
 }
+
+/* 0.5.7 */
+body #sp-root .sp-stage :is(.sp-rel button,.sp-switch,.sp-gauges){background:#fffaf54d!important;backdrop-filter:none!important;padding:1px 3px!important;border-radius:5px!important;gap:2px!important;text-shadow:0 0 3px white,0 0 2px white;font-size:11px!important}
+body #sp-root .sp-stage .sp-rel{top:8px;left:8px;gap:2px}
+body #sp-root .sp-stage .sp-rel button{min-height:18px;height:auto;line-height:1.25}
+body #sp-root .sp-stage .sp-rel svg{width:12px!important;height:12px!important}
+body #sp-root .sp-stage .sp-switch button{font-size:12px!important;padding:2px 4px!important;text-shadow:inherit}
+body #sp-root .sp-stage .sp-gauges :is(button,small){font-size:10px!important;padding:1px;text-shadow:inherit}
+body #sp-root .sp-stage .sp-gauges i{height:49px;width:8px}
+body #sp-root .sp-stage button.mx57{position:absolute;z-index:4;bottom:17px;left:13px;max-width:min(68%,260px);padding:6px 9px;background:#fffffaf2;color:#483744;border:1px solid #996e7855;border-radius:12px;line-height:1.45;font-size:12px;white-space:normal;overflow-wrap:anywhere;text-align:left;box-shadow:0 2px 3px #35203219}
+body #sp-root .sp-stage button.mx57:after{content:"";position:absolute;bottom:-5px;left:11px;width:9px;height:9px;background:#fffffa;transform:rotate(45deg)}
+body #sp-root .sp-stage button.pixel{padding:4px;line-height:0;border:2px solid #5c4852;border-radius:7px;box-shadow:0 2px #56404a55}
+body #sp-root .sp-stage button.pixel:after{border-bottom:2px solid #5c4852;border-right:2px solid #5c4852;bottom:-6px;left:8px}
+#sp-pop .mx-plus{flex-direction:column;gap:4px}
+#sp-pop .mx-plus button{text-align:left;padding:8px 12px}
+#sp-pop .self57{padding:6px;display:grid;gap:10px;font-size:13px}
+#sp-pop .self57 :is(header,footer,.heart57,.faces57){display:flex;align-items:center;gap:5px}
+#sp-pop .self57 header small{flex:1}
+#sp-pop .faces57 label{flex:1;cursor:pointer;position:relative}
+#sp-pop .faces57 input{position:absolute;opacity:0;width:1px}
+#sp-pop .faces57 span{display:grid;justify-items:center;gap:6px;font-size:12px;border-radius:12px;padding:8px 0}
+#sp-pop .faces57 :is(input:checked,input:focus-visible)+span,#sp-pop .faces57 span:hover{background:#eb98a936;box-shadow:inset 0 0 0 1px #cb738c}
+#sp-pop .heart57 select{min-width:0;width:36%;margin-right:auto}
+#sp-pop .heart57 output{min-width:30px;text-align:center;font-weight:bold}
+#sp-pop .self57 textarea{width:100%;font-size:14px}
+#sp-pop .self57 footer{justify-content:flex-end}
+
+#sp-pop .self57 .faces57 label{display:grid;min-width:0;justify-items:stretch}
+#sp-pop .self57 .faces57 span{width:100%;box-sizing:border-box}
+#sp-pop .self57 .faces57 svg{width:24px;height:24px}
+#sp-pop .self57 .heart57 select{width:auto;flex:1}
+#sp-pop:has(.self57){max-width:min(410px,96vw)}
+#sp-pop .self57 header{border:0;padding:0}
+#sp-pop .self57 .heart57 button{min-width:30px}
+#sp-pop .self57 .heart57 b{white-space:nowrap}

@@ -103,7 +103,7 @@ export const stats = () => ({
     ex: {},
     feel: 'neutral',
     thought: '',
-    effects: [],
+
     like: 0,
     trust: 0,
     mine: 0,
@@ -231,8 +231,7 @@ export const fields = [
 export const clamp = (n, min, max) => Math.min(max, Math.max(min, Number(n) || 0));
 export const cut = (s, n = 60) => typeof s === 'string' ? s.trim().slice(0, n) : '';
 // 기분 = 바탕 기분 + 지금 남아 있는 감정들의 점수 (감정이 끝나면 바탕으로 돌아온다)
-export const feelings = (p, now) => (p.effects || []).filter(x => x.until > now);
-export const moodOf = (p, now) => clamp(Math.round((Number(p.mood) || 0) + feelings(p, now).reduce((n, x) => n + (Number(x.pts) || 0), 0)), 0, 100);
+export const moodOf = p => clamp(Math.round(Number(p.mood)||0),0,100);
 // 가방 한 줄 : '이름 · 설명 × 수량'
 export function bagItem(x) {
     const m = String(x ?? '').match(/^(.*?)(?:\s*×\s*(\d+))?$/), [n, ...d] = m[1].split(/\s*·\s*/);
@@ -315,14 +314,14 @@ function stateLines(s, c, recent) {
         if (i > 0 && s.mode === 1 && !s.picks[1].includes(i - 1))
             continue;
         // 자유 모드에서는 주인공과 최근 대화에 나온 인물, 방금 변화가 있던 인물만 보낸다 (안 나온 인물까지 매번 보내면 토큰만 쓴다)
-        if (i > 1 && s.mode === 0 && recent != null && !String(recent).includes(s.names[i - 1]) && !Object.keys(p.delta || {}).length && !feelings(p, s.now).length)
+        if (i > 1 && s.mode === 0 && recent != null && !String(recent).includes(s.names[i - 1]) && !Object.keys(p.delta || {}).length)
             continue;
-        const feel = c.moods ? feelings(p, s.now).map(x => x.name) : [];
+
         const bits = [
             p.wear ? 'wearing ' + p.wear : '',
             p.body ? 'body: ' + p.body : '',
             c.stats ? [hp + ' ' + p.hp, ...c.extra.map(x => x.n + ' ' + (p.ex?.[x.n] ?? 50))].join(', ') : '',
-            c.moods ? md + ' ' + moodOf(p, s.now) + (feel.length ? ' (' + [...new Set(feel)].join(', ') + ')' : '') : '',
+            c.moods ? md + ' ' + moodOf(p) : '',
             i && c.relations ? [p.stage && 'relationship: ' + p.stage, 'likes/trusts user ' + p.like + '/' + p.trust, 'user likes/trusts them ' + p.mine + '/' + p.faith].filter(Boolean).join(', ') : ''
         ].filter(Boolean);
         if (bits.length)
@@ -355,6 +354,7 @@ export function prompt(s, c, ooc, pass, dice, recent) {
         style.push('Write the story in ' + lang + '.');
     const out = [
         '[Current scene]\n' + base,
+        s.pulse ? 'User private state for this turn only (not spoken or known to others). Respect the selected mood and affection adjustment, never duplicate it in deltas: '+JSON.stringify(s.pulse) : '',
         rules(s),
         style.join(' '),
         ...notes
@@ -375,7 +375,7 @@ export function prompt(s, c, ooc, pass, dice, recent) {
     if (c.auto) {
         const required = [...c.stats ? ['hp'] : [], ...c.relations ? fields : []];
         if (required.length) out.push('PETAL: for each present non-user character include people with exact name and ALL numeric deltas ' + required.join(',') + ' every turn (0 when unchanged, never totals). Give why for any change.');
-        if (c.moods) out.push('For a new emotional reaction include effect:[Korean emotion,Korean cause,positive duration in minutes,signed mood delta]. A face label alone is insufficient. Do not repeat ongoing effects.');
+
         out.push('Use Korean for weather and place (transliterate proper names), clothing and body even if the story is in another language.');
         schema.push('minutes:elapsed in this reply (not plans/flashbacks)' + (c.step ? '' : ' or jump:[days later,"HH:MM"] if the scene skips ahead') + ',place,weather (both in Korean)');
         if (c.plan)
@@ -384,7 +384,7 @@ export function prompt(s, c, ooc, pass, dice, recent) {
             schema.push('cash:signed change,item:[Korean name,qty change] (several: [[…],[…]])');
         if (c.music)
             schema.push('song:real song title and artist matching scene when no song yet or scene changes');
-        schema.push('people:[{name ("user" = user character),wear,body:condition if changed' + (c.art ? ',feel:English expression label' : '') + (c.thought ? ',thought:occasional short Korean private thought, present non-user characters only' : '') + (c.stats ? ',hp' + (c.extra.length ? ',ex:{' + c.extra.map(x => '"' + x.n + '"').join(',') + '}' : '') : '') + (c.relations ? ',like,trust (toward user),mine,faith (user toward them) as small changes,why:short Korean reason,stage:Korean relationship word' : '') + (c.moods ? ',effect:[Korean emotion,Korean cause,minutes,mood -20..20] for a feeling this reply causes' : '') + '}]; numbers are signed changes');
+        schema.push('people:[{name ("user" = user character),wear,body:condition if changed' + (c.art || c.thought ? ',feel:English expression label' : '') + (c.thought ? ',thought:short (under 40 characters) Korean private thought, present non-user characters only' : '') + (c.stats ? ',hp' + (c.extra.length ? ',ex:{' + c.extra.map(x => '"' + x.n + '"').join(',') + '}' : '') : '') + (c.relations ? ',like,trust (toward user),mine,faith (user toward them) as small changes,why:short Korean reason,stage:Korean relationship word' : '') + (c.moods ? ',mood:signed change -10..10' : '') + '}]; numbers are signed changes');
     }
     if (c.auto && c.secretAuto)
         schema.push('secret:[keeper ("user"; "user+Name" if only those two share it),one Korean sentence,[2-4 giveaway words]] only when this reply newly establishes something deliberately hidden or shared by two; rare, never one listed');
@@ -424,7 +424,7 @@ export function tidyState(s) {
         p.body ??= '';
         p.why ??= {};
         p.delta ??= {};
-        p.effects = Array.isArray(p.effects) ? p.effects : [];
+        delete p.effects;
     }
     s.turns ??= s.seen?.length || 0;
     s.times ??= [];
@@ -476,12 +476,7 @@ export function shiftTime(s, delta, sinceAt = null) {
     const days = (toMin(dateOf(s.now + delta)) - toMin(dateOf(s.now))) / DAY;
     let moved = 0;
     s.now += delta;
-    for (const p of [
-            s.me,
-            ...s.persons
-        ])
-        for (const e of p.effects)
-            e.until += delta;
+
     if (days && sinceAt != null)
         for (const e of s.events)
             if (e.rel && e.at != null && e.at >= sinceAt) {
@@ -783,7 +778,7 @@ export function personChanges(people){
         if(!cut(raw?.name))continue;
         const key=raw.name.trim().toLowerCase();
         const prev=merged.get(key)||{};
-        const x={...prev,...raw,effect:raw.effect??raw.effects??prev.effect};
+        const x={...prev,...raw};
         for(const [k,aliases] of Object.entries({like:['like','affection','likeDelta','호감','호감도'],trust:['trust','trustDelta','신뢰','신뢰도'],mine:['mine','mineDelta'],faith:['faith','faithDelta'],hp:['hp','hpDelta','체력']})){
             const candidates=[raw,raw.delta,raw.stats,raw.relations].flatMap(o=>aliases.map(a=>o?.[a]));
             const value=candidates.map(v=>num(typeof v==='string'?v.replace('−','-').replace(/^±0$/,'0'):v?.delta??v)).find(Number.isFinite);
@@ -795,6 +790,22 @@ export function personChanges(people){
     }
     return [...merged.values()];
 }
+export function consumePulse(s){
+    const v=s.pulse;
+    if(!v)return;
+    if(v.mood!=null){
+        s.me.mood=v.mood;
+        s.me.delta.mood=v.mood-v.before;
+    }
+    const p=s.persons[s.names.indexOf(v.target)];
+    if(p && v.change){
+        p.mine=clamp(v.from+v.change,-100,100);
+        p.delta.mine=p.mine-v.from;
+        p.reported=[...new Set([...(p.reported||[]),'mine'])];
+        p.why.mine='내가 표시한 호감 변화';
+    }
+    delete s.pulse;
+}
 export function apply(s, c, d, at = null, input='') {
     const arr = v => Array.isArray(v) ? v : [];
     const riskKo = { safe: '안전', risky: '모험', costly: '대가', 안전: '안전', 모험: '모험', 대가: '대가' };
@@ -802,8 +813,7 @@ export function apply(s, c, d, at = null, input='') {
         riskKo[String(k).toLowerCase()] || '안전',
         cut(v, 150)
     ]);
-    if (!c.auto)
-        return;
+    if (!c.auto) return consumePulse(s);
     const previousPlace = s.place;
     let next = s.now + Math.floor(c.step || clamp(d.minutes, 0, 525600));
     if (!c.step && Array.isArray(d.jump)) {
@@ -877,15 +887,12 @@ export function apply(s, c, d, at = null, input='') {
         p.delta = {};
         p.reported = [];
         p.thought = '';
-        p.effects = p.effects.filter(x => x.until > s.now);
+        delete p.effects;
     }
     const rate = v => v === '느리게' || v === '천천히' ? 0.5 : v === '빠르게' ? 1.5 : 1;
     const scale = (v,r) => Math.sign(v)*Math.round(Math.abs(clamp(v,-20,20))*rate(r));
     for (const x of personChanges(d.people).slice(0,12)) {
-        if (x.effect && typeof x.effect === 'object' && !Array.isArray(x.effect)) {
-            const e=x.effect;
-            x.effect=[e.name ?? e.emotion,e.reason ?? e.cause,e.minutes,e.pts ?? e.mood];
-        }
+
         if (!x || !cut(String(x.name ?? '')))
             continue;
         const n = isUser(x.name) ? '나' : sameName(s, x.name);
@@ -924,29 +931,12 @@ export function apply(s, c, d, at = null, input='') {
                     p.ex ??= {};
                     p.ex[g.n] = clamp((p.ex[g.n] ?? 50) + Math.round(clamp(num(x.ex[g.n]), -20, 20) * rate(c.speed)), 0, 100);
                 }
-        // 기분을 effect 대신 mood로 적어 오면: 20 이하는 변화량, 그보다 크면 지금 기분 값으로 본다
-        const md = num(x.mood);
-        if (c.moods && Number.isFinite(md) && md && !arr(x.effect).length) {
-            const old = moodOf(p, s.now), step = Math.abs(md) <= 20 ? scale(md,c.speed) : clamp(clamp(md, 0, 100) - old, -20, 20);
-            p.mood = clamp((Number(p.mood) || 0) + step, -100, 200);
-            p.delta.mood = (p.delta.mood || 0) + moodOf(p, s.now) - old;
+        const md=num(x.mood);
+        if(c.moods && Number.isFinite(md)){
+            const old=moodOf(p);
+            p.mood=clamp(old+scale(md,c.speed),0,100);
+            p.delta.mood=p.mood-old;
         }
-        if (c.moods)
-            for (const v of many(x.effect).slice(0, 3)) {
-                const [name, reason, length, pts] = arr(v);
-                if (!cut(String(name ?? '')))
-                    continue;
-                const old = moodOf(p, s.now);
-                p.effects = [
-                    ...p.effects.filter(e => e.name !== cut(name, 12) || e.reason !== cut(String(reason ?? ''))),
-                    {
-                        name: cut(name, 12),
-                        reason: cut(String(reason ?? '')),
-                        until: s.now + clamp(length || 90, 1, 10080),
-                        pts: scale(Number(pts)||0,c.speed)
-                    }
-                ].slice(-12);
-                p.delta.mood = (p.delta.mood || 0) + moodOf(p, s.now) - old;
-            }
     }
+    consumePulse(s);
 }

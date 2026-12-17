@@ -1,4 +1,4 @@
-import {collectOpening, inferOpening, planOpening} from './opening.js?v=0502';
+import {collectOpening, inferOpening, planOpening} from './opening.js?v=0507';
 // 미트볼 X · 화면과 실리태번 연결
 // core.js : 상태, 비밀, AI에 보낼 지시문, 답에서 변화 읽기 / time.js : 날짜와 시간 계산
 // 화면은 render()가 그리고, 누른 동작은 data-act → act(), 입력값은 change()가 받는다.
@@ -31,7 +31,7 @@ import {
     cycleDay,
     issue,
     moodOf,
-    feelings,
+
     bagItem,
     bagText,
     isUser,
@@ -39,7 +39,7 @@ import {
     stripPetal,
     logCash,
     petalBlocks
-} from './core.js?v=0502';
+} from './core.js?v=0507';
 import {
     DAY,
     clockOf as fmt,
@@ -89,9 +89,9 @@ const TIPS = {
     art: '인물 그림을 보여 줘요. 표정 태그가 있으면 감정에 맞게 바뀌어요.',
     multi: '등록한 인물을 최대 3명까지 함께 보여 줘요.',
     relations: '서로의 호감 · 신뢰와 관계 이름, 바뀐 이유를 기록해요.',
-    moods: '원인별 감정과 기분 막대예요. 감정마다 따로 사라져요.',
+    moods: '현재 기분을 0부터 100까지 표시해요.',
     stats: '체력과 직접 만든 추가 수치예요.',
-    thought: '가끔 인물의 속마음을 짧게 받아요. 인물 그림을 누르면 숨기거나 보여요.',
+    thought: '그림을 누르면 픽셀 표정과 속마음을 전환해요.',
     plan: '대화에 나온 일정과 약속을 달력에 넣어요.',
     money: '지갑 잔액과 가방 물건을 기록해요.',
     music: '장면에 맞는 노래를 추천해요. 직접 요청하면 AI를 한 번 불러요.',
@@ -649,8 +649,8 @@ function toolrow() {
         input.before(buttons);
     if (translator.previousElementSibling !== input)
         input.after(translator);
-    buttons.innerHTML = ib('plus', 'plus', ooc ? 'OOC 끝내기' : 'OOC') + (c.independentPhone!==false && s.names.length ? b('phone11','✉',false,'독립 연락창') : '');
-    buttons.querySelector('button').classList.toggle('active', plus || ooc);
+    buttons.innerHTML = ib('plus', 'plus', '내 상태 · 작가 노트 · 장면 지시 · OOC') + (c.independentPhone!==false && s.names.length ? b('phone11','✉',false,'독립 연락창') : '');
+    buttons.querySelector('button').classList.toggle('active', plus || ooc || !!s.pulse);
     translator.innerHTML = ib('tr', 'tr', '입력 번역' + (paid() ? ' · AI 1회' : ''));
     bar.hidden = !ooc && !c.quick;
 }
@@ -675,23 +675,22 @@ function deltaText(p,k){
     const d=p.delta?.[k];
     return d ? (d>0?'+':'')+d : p.reported?.includes(k)||(!p.reported&&s.lastId!=null&&!missing52(p).includes(k))?'±0':'—';
 }
-function moods(p){
-    const list=feelings(p,s.now).reverse();
-    if(person<0 && cycleDay(s,dateOf(s.now))) list.push({name:'피로',reason:'주기 설정',until:toMin(dateOf(s.now))+1440,pts:0});
-    const total=new Map();
-    for(const e of list)total.set(e.name,(total.get(e.name)||0)+Math.max(1,Math.abs(e.pts||0)));
-    const fallback=new Map(Object.entries({annoyed:'짜증',angry:'분노',sad:'슬픔',nervous:'긴장',happy:'기쁨',tired:'피로',love:'설렘',relieved:'안도',bewildered:'황당함',amused:'즐거움',confused:'당혹감',surprised:'놀라움',grateful:'고마움',worried:'걱정',embarrassed:'당황'})).get(String(p.feel).toLowerCase());
-    const lead=[...total].sort((a,b)=>b[1]-a[1])[0]?.[0]||fallback||'평온';
-    const shortLead=lead.replace(/^(?:가벼운|약간의|작은|강한|깊은|커다란)\s+/,'');
-    const count=list.filter(e=>e.name===lead).length;
-    const order=[...new Set([...tray.pick,...list.keys()])].filter(i=>list[i]);
-    const tiles=order.map((idx,j)=>{
-        const e=list[idx],title=esc(e.name),pts=Number(e.pts)||0;
-        if(j>1)return j<6?'<button class=mx-folded data-act="expandMood:'+idx+'" title="'+title+'"></button>':'';
-        return '<button class=mx-ml data-act=mood aria-label="'+title+'">'+moodTile(e.name)+'<span class=mx-card><span><b>'+title+(pts?' +'+Math.abs(pts):'')+'</b><strong>'+title+'</strong><em>('+esc(e.reason||'원인 미기록')+')</em><small>'+MOOD_SAY[moodKind(e.name)]+'</small><u>'+left(e.until-s.now)+'</u></span></span></button>';
-    }).join('');
-    return {tone:MOOD[moodKind(lead)][0],count,html:'<div class="sp-mood mx-moods"><button data-act=health class=mx-lead>'+esc((count>1?'매우 ':'')+shortLead)+'</button>'+tiles+'</div>'};
+const faces57=['속상해','시무룩','보통','좋아','신나'];
+function pixel57(i){
+    const mouths=['M4 10h1V9h3v1h1','M4 9h4','M5 9h2','M3 8v1h1v1h4V9h1V8','M3 8h6v2H8v1H4v-1H3Z'];
+    return '<svg viewBox="0 0 12 12" width="20" height="20" shape-rendering="crispEdges" aria-hidden="true"><path fill="'+['#a5ccef','#bdcde4','#ffdc85','#ffcd70','#ffaf98'][i]+'" d="M3 0h6v1h2v2h1v6h-1v2H9v1H3v-1H1V9H0V3h1V1h2Z"/><path fill="#503548" d="M3 4h1v2H3zM8 4h1v2H8z"/><path fill="#ed8786" d="M1 6h2v1H1zM9 6h2v1H9z"/><path stroke="#503548" fill="'+(i===4?'#803a4b':'none')+'" d="'+mouths[i]+'"/>'+(i===0?'<path fill="#488cda" d="M3 6h1v3H3z"/>':'')+'</svg>';
 }
+function bubble57(p){
+    if(person<0)return '<button class="mx57 pixel" data-act=self57 aria-label="내 상태">'+pixel57(Math.round(moodOf(p)/25))+'</button>';
+    if(!c.thought)return '';
+    const f=p.feel||'', i=/cry|sad|angry|furious|슬픔|화남/i.test(f)?0:/annoy|tired|nerv|upset/i.test(f)?1:/excite|joy|love|laugh/i.test(f)?4:/smile|happy|pleased|reliev/i.test(f)?3:/neutral|calm/i.test(f)?2:Math.round(moodOf(p)/25);
+    return c.pixel||!p.thought?'<button class="mx57 pixel" data-act=thought aria-label="속마음 보기" title="'+esc(p.thought||'아직 속마음이 없어요')+'">'+pixel57(i)+'</button>':'<button class="mx57 thought" data-act=thought title="픽셀 표정으로 전환">'+esc(p.thought)+'</button>';
+}
+function self57(){
+    const v=s.pulse||{}, who=v.target||s.names[person<0?s.last||0:person]||s.names[0];
+    return '<div class=self57><header><b>♡ 내 상태</b><small>다음 이야기 한 번만</small>'+b('plus','닫기')+'</header><div class=faces57>'+faces57.map((x,i)=>'<label><input type=radio name=feeling57 value="'+i+'" '+(v.mood===i*25?'checked':'')+'><span>'+pixel57(i)+x+'</span></label>').join('')+'</div><div class=heart57><select id=who57 aria-label="호감 대상">'+s.names.map(n=>'<option '+(who===n?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select><b>내 호감</b>'+b('step57:-1','−')+'<output id=score57>'+(v.change||0)+'</output>'+b('step57:1','＋')+'</div><textarea maxlength=240 rows=2 id=mind57 placeholder="말로 꺼내지 않은 내 속마음…">'+esc(v.thought||'')+'</textarea><footer>'+b('clear57','비우기')+b('set57','다음 답에 전달',true)+'</footer></div>';
+}
+
 function pet(image){
     return c.assistant?'<img class=mx11pet alt="" src="'+esc(fileURL('meatcon/'+image+'.webp'))+'">':'';
 }
@@ -720,7 +719,7 @@ function inline(){
     }
     case 'wear':html=partsPanel(p,false)+b('health','몸 상태');break;
     case 'health':
-        html=partsPanel(p,true)+(c.moods?mxLine(c.labels[1],moodOf(p,s.now))+mxMeter(moodOf(p,s.now),'#619ec7')+feelings(p,s.now).map(e=>mxLine(e.name+' '+(e.pts>0?'+':'')+e.pts,e.reason+' · '+left(e.until-s.now))).join(''):'')+b('edit','세부 수치 수정');break;
+        html=partsPanel(p,true)+(c.moods?mxLine(c.labels[1],moodOf(p,s.now))+mxMeter(moodOf(p,s.now),'#619ec7'):'')+b('edit','세부 수치 수정');break;
     case 'relation':
         if(other){
             const n=s.names[s.persons.indexOf(other)];
@@ -746,12 +745,7 @@ function togglePanel(a){
 }
 function panelAction(a,k,i,el){
     if(['health','route','music11','relation','close11'].includes(a))togglePanel(a==='close11'?'':a);
-    else if(a==='expandMood'){
-        const list=feelings(current(),s.now).reverse();
-        const ids=[...new Set([...tray.pick,...list.keys()])].filter(j=>list[j]);
-        tray.pick=[ids[1],i].filter(Number.isInteger);
-        root.querySelector('.mx-moods').outerHTML=moods(current()).html;
-    }else if(a==='part11'){tray.slot=i;patchTray()}
+    else if(a==='part11'){tray.slot=i;patchTray()}
     else if(a==='pick11'){tray.item=i;patchTray()}
     else if(a==='dir11'){tray.reverse=!!i;patchTray()}
     else if(a==='phone11'){tray.who=Math.max(0,person);showPhone()}
@@ -876,21 +870,7 @@ async function askPanel(action){
 }
 
 // 기분 아이콘 : 이름으로 갈래를 정해 작은 네모 얼굴을 그린다 (AI를 더 부르지 않는다)
-const MOOD = {
-    happy: ['#f6c25f', '<path d="M7 10.5q1.5-2 3 0M14 10.5q1.5-2 3 0"/><path d="M7.5 14q4.5 4.6 9 0"/>'],
-    love: ['#f58bb0', '<path d="M12 18.4s-6-3.5-6-7.7a3 3 0 0 1 6-1.4a3 3 0 0 1 6 1.4c0 4.2-6 7.7-6 7.7z" fill="#fff" stroke="none"/>'],
-    sad: ['#93a6e3', '<circle cx="8.5" cy="10.5" r="1.1" fill="#4a3640" stroke="none"/><circle cx="15.5" cy="10.5" r="1.1" fill="#4a3640" stroke="none"/><path d="M9 16.8q3-2.6 6 0"/><path d="M16.6 12.6q-1.1 1.7 0 2.5q1.1-.8 0-2.5z" fill="#fff" stroke="none"/>'],
-    angry: ['#ec7b6c', '<path d="M7 8.6l3 1.4M17 8.6l-3 1.4"/><circle cx="8.7" cy="11.6" r="1" fill="#4a3640" stroke="none"/><circle cx="15.3" cy="11.6" r="1" fill="#4a3640" stroke="none"/><path d="M9 16.4q3-2 6 0"/>'],
-    tired: ['#b4a3d6', '<path d="M7 11q1.5 1.1 3 0M14 11q1.5 1.1 3 0"/><ellipse cx="12" cy="15.6" rx="1.4" ry="1.7"/><path d="M17 5h2.4l-2.4 2.6h2.4" stroke-width="1.2"/>'],
-    nervous: ['#f2a679', '<circle cx="8.7" cy="10.6" r="1.1" fill="#4a3640" stroke="none"/><circle cx="15.3" cy="10.6" r="1.1" fill="#4a3640" stroke="none"/><path d="M8.5 15.6q1-1 1.8 0t1.8 0t1.8 0t1.8 0"/><circle cx="6.6" cy="13.4" r="1.3" fill="#fff" stroke="none" opacity=".7"/><circle cx="17.4" cy="13.4" r="1.3" fill="#fff" stroke="none" opacity=".7"/>'],
-    calm: ['#8cc4a8', '<path d="M7 11h3M14 11h3"/><path d="M9.5 14.8q2.5 1.7 5 0"/>']
-};
-const MOOD_SAY = { happy: '기분이 들떠 있어요.', love: '마음이 두근거려요.', sad: '마음이 가라앉아 있어요.', angry: '속이 부글부글 끓어요.', tired: '몸도 마음도 지쳐 있어요.', nervous: '마음이 조마조마해요.', calm: '마음이 잔잔해요.' };
-const moodKind = n => /화|격노|분노|짜증|억울|질투/.test(n) ? 'angry' : /슬픔|우울|외로|서운|눈물|상처/.test(n) ? 'sad' : /피곤|피로|졸|지침/.test(n) ? 'tired' : /불안|긴장|초조|당황|당혹|놀라|놀람|황당|걱정|두려/.test(n) ? 'nervous' : /설렘|사랑|수줍|두근|애정|그리움/.test(n) ? 'love' : /기쁨|행복|신남|즐거|만족|뿌듯|안도|고마|감사/.test(n) ? 'happy' : 'calm';
-const moodTile = n => {
-    const [bg, face] = MOOD[moodKind(n)];
-    return '<i class=mx-tile style="--tile:' + bg + '"><svg viewBox="0 0 24 24" fill="none" stroke="#4a3640" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + face + '</svg></i>';
-};
+
 let serial = 0;
 const sprites = new Map();
 
@@ -1011,7 +991,7 @@ function info(text) {
 }
 
 function home() {
-    const p = current(), other = s.persons[person < 0 ? Math.max(0, s.last || 0) : person] || s.persons[0], m = moods(p), offset = person < 0 ? 2 : 0;
+    const p = current(), other = s.persons[person < 0 ? Math.max(0, s.last || 0) : person] || s.persons[0], offset = person < 0 ? 2 : 0;
     const stage = other?.stage || '관계 미정', emoji = /연인|부부|사랑/.test(stage) ? '💞' : /친구|친한/.test(stage) ? '🤝' : /라이벌|적대/.test(stage) ? '⚡' : '🌱';
     const ann = other?.since ? Math.floor((s.now - toMin(other.since)) / 1440) + 1 : 0;
     const lt = c.relations && other ? '<div class=sp-rel>' + ib('stage', emoji === '🌱' ? 'leaf' : emoji === '💞' ? 'heart' : 'star', stage, ann > 0 ? ann + '일' : '') + [
@@ -1051,7 +1031,7 @@ function home() {
     const schedule = band.split('　 ·　 ').filter(t=>t && !t.startsWith('♫ ')).join(' · ');
     const strip = (c.plan ? b('달력',schedule || '일정·약속 없음') : '') + (c.music ? b('music11','♫ '+(s.song||'추천곡 받기')) : '');
     const tape = strip ? '<div class="sp-tape mx-strip"><span>'+strip+'</span></div>' : '';
-    let body = '<div class=sp-stage style="--glow:' + m.tone + ';--light:' + (c.moods ? Math.min(0.86, 0.16 + m.count * 0.19) : 0) + '"><div class=sp-portraits><div class=sp-fallback>' + con('stage') + '</div>' + (c.art ? '<img id=sp-art hidden alt="" data-act="thought">' : '') + '</div>' + '<div class=sp-switch>' + b('left', '‹') + b('edit', name()) + b('right', '›') + '</div>' + (c.moods ? m.html : '') + lt + rt + (c.thought && person >= 0 && p.thought ? '<div class=sp-think>' + esc(p.thought) + '</div>' : '') + '<button id=sp-info data-act="dismiss" hidden></button></div>';
+    let body = '<div class=sp-stage style="--light:0;--glow:transparent"><div class=sp-portraits><div class=sp-fallback>' + con('stage') + '</div>' + (c.art ? '<img id=sp-art hidden alt="" data-act="thought">' : '') + '</div>' + '<div class=sp-switch>' + b('left', '‹') + b('edit', name()) + b('right', '›') + '</div>' + bubble57(p) + lt + rt + '<button id=sp-info data-act="dismiss" hidden></button></div>';
     return tape + body + '<div class=sp-pockets>' + (c.money ? ib('wallet', 'wallet', '지갑' + (unit52() !== '원' && rate52() > 1 ? ' · 약 ' + Math.round(s.cash * rate52()).toLocaleString() + '원' : ''), s.cash.toLocaleString() + unit52()) + ib('bag', 'bag', '가방', '가방' + (s.bag.length ? ' ' + s.bag.length : '')) : '') + ib('wear', 'wear', '차림새', '차림새') + (c.assistant ? '<button type=button data-act=cat title="도우미">' + con('pocket', 'mx-cat') + '</button>' : '') + '</div><div id=sp-inline>' + inline() + '</div>';
 }
 
@@ -1371,7 +1351,7 @@ function page() {
     case '달력':
         return calendar();
     case 'edit':
-        return b('에셋', '에셋 관리 · 사진 추가') + box('<h3>' + esc(name()) + '</h3>' + (c.stats ? input(c.labels[0], 'p.hp', p.hp, 'number') : '') + (c.moods ? input(c.labels[1], 'p.mood', moodOf(p, s.now), 'number') : '') + (c.stats ? c.extra.map(x => input(x.n, 'x.' + x.n, p.ex?.[x.n] ?? 50, 'number')).join('') : '') + input('차림새', 'p.wear', p.wear) + input('몸 상태', 'p.body', p.body) + input('에셋 폴더', 'p.folder', p.folder || '') + input('파일명 앞 이름', 'p.prefix', p.prefix || '') + input('표정 태그', 'p.feel', p.feel) + input('장소', 'place', s.place) + input('날씨', 'weather', s.weather) + (person < 0 ? '' : input('관계', 'p.stage', p.stage) + input('기념 시작일', 'p.since', p.since, 'date') + fields.map((k, j) => input((j < 2 ? '상대 → 나 ' : '나 → 상대 ') + (j % 2 ? '신뢰' : '호감'), 'p.' + k, p[k], 'number')).join('')) + (c.moods ? row('<input id=sp-em placeholder="감정 · 예) 설렘 +5">' + '<input id=sp-reason placeholder="이유">', b('em', '＋')) + feelings(p, s.now).map(e => row(esc(e.name + (e.pts ? ' ' + (e.pts > 0 ? '+' : '') + e.pts : '') + (e.reason ? ' · ' + e.reason : '')), b('delEm:' + p.effects.indexOf(e), '×'))).join('') : '') + b('인물', '완료', true));
+        return b('에셋', '에셋 관리 · 사진 추가') + box('<h3>' + esc(name()) + '</h3>' + (c.stats ? input(c.labels[0], 'p.hp', p.hp, 'number') : '') + (c.moods ? input(c.labels[1], 'p.mood', moodOf(p, s.now), 'number') : '') + (c.stats ? c.extra.map(x => input(x.n, 'x.' + x.n, p.ex?.[x.n] ?? 50, 'number')).join('') : '') + input('차림새', 'p.wear', p.wear) + input('몸 상태', 'p.body', p.body) + input('에셋 폴더', 'p.folder', p.folder || '') + input('파일명 앞 이름', 'p.prefix', p.prefix || '') + input('표정 태그', 'p.feel', p.feel) + input('장소', 'place', s.place) + input('날씨', 'weather', s.weather) + (person < 0 ? '' : input('관계', 'p.stage', p.stage) + input('기념 시작일', 'p.since', p.since, 'date') + fields.map((k, j) => input((j < 2 ? '상대 → 나 ' : '나 → 상대 ') + (j % 2 ? '신뢰' : '호감'), 'p.' + k, p[k], 'number')).join('')) + b('인물', '완료', true));
     case '장면':
         return sceneCard() + box('<b>등장인물</b>' + toggle('☾ 방해 금지', 'quiet', s.quiet) + (s.quiet ? '<p>새 인물·사건·연락·퇴장·강제 마무리를 모두 막아요.</p>' : row(...[
             '자유',
@@ -1380,7 +1360,7 @@ function page() {
         ].map((x, i) => b('mode:' + i, x, i === s.mode))) + (s.mode ? row(...s.names.map((n, i) => b('pick:' + i, n, s.picks[s.mode].includes(i)))) : '') + '<p>모브는 점원·행인 같은 배경으로만 등장해요. 허용해도 강제하지 않아요.</p>' + ruleNames.map((n, i) => toggle(n, 'rule' + i, s.rules[i])).join('')) + row('<input id=sp-new placeholder="인물 이름">', b('new', '추가'))) + routeBox();
     case '전개':
         // 글 쓰는 방식은 여기 한곳에 모은다
-        return box(rpPicker()) + b('note', '작가 노트 · 장면 지시', editor, '이 장면 동안 · 계속 적용할 지시와 저장한 지시') + box('<label' + tip('pace') + '>전개 속도 · '+esc(c.pace)+'<input type="range" min="0" max="3" step="1" data-opt="pace" value="'+Math.max(0,['기존','느긋','보통','빠름'].indexOf(c.pace))+'"></label>' + toggle('입력을 시도로 판정', 'attempt', c.attempt)) + b('세부', '연락 · 세부') + box(Object.entries(styleOpts).filter(([k]) => k !== 'pace' && k !== 'imp').map(([k, [n, ...a]]) => select(n, k, c[k], [
+        return box(rpPicker()) + box('<label' + tip('pace') + '>전개 속도 · '+esc(c.pace)+'<input type="range" min="0" max="3" step="1" data-opt="pace" value="'+Math.max(0,['기존','느긋','보통','빠름'].indexOf(c.pace))+'"></label>' + toggle('입력을 시도로 판정', 'attempt', c.attempt)) + b('세부', '연락 · 세부') + box(Object.entries(styleOpts).filter(([k]) => k !== 'pace' && k !== 'imp').map(([k, [n, ...a]]) => select(n, k, c[k], [
             '기존',
             ...a
         ])).join(''));
@@ -1395,7 +1375,7 @@ function page() {
             '명조'
         ]) + toggle('답 뒤에 내 입력 접기', 'hide', c.hide)) + b('설정', '완료', true);
     case '설정':
-        return row(b('에셋', '에셋 관리'), b('번역', '번역 설정')) + '<h3>화면</h3>' + box(themePicker()+toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + b('보기', '글자 · 크기') + b('전달', 'AI 전달 내용') + b('시작', '시작 설정') + b('pause', '전체 일시 정지')) + '<h3>사용할 기능</h3>' + box(Object.entries({
+        return row(b('에셋', '에셋 관리'), b('번역', '번역 설정')) + '<h3>화면</h3>' + box(themePicker()+row(b('face57:0','픽셀 표정',!!c.pixel),b('face57:1','속마음 말풍선',!c.pixel))+toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + b('보기', '글자 · 크기') + b('전달', 'AI 전달 내용') + b('시작', '시작 설정') + b('pause', '전체 일시 정지')) + '<h3>사용할 기능</h3>' + box(Object.entries({
             auto: '본편에서 상태 변화 받기',
             art: '에셋',
             multi: '등록 인물 함께 표시 · 최대 3명',
@@ -1437,9 +1417,8 @@ function controls() {
     }[risk] || '안전') + '</em>' + esc(t) + '</button>').join('') + '</div>' : '';
     bar.innerHTML = ooc ? '<div class=mx-ooc><b>OOC</b><span>이야기는 멈춰 있어요</span>' + toggle('상태 전달', 'pass', pass) + b('ooc', '끝내기') + '</div>' : choices;
     const shared = s.secrets.filter(x => x.kind === '둘만' && !x.open).length;
-    // ＋는 OOC만 연다. 작가 노트 · 장면 지시는 전개 탭의 버튼으로 연다
-    if (plus)
-        pop.innerHTML = '<div class=mx-plus>' + b('ooc', ooc ? 'OOC 끝내기' : 'OOC로 말하기', ooc, '이야기를 멈추고 AI에게 직접 말해요') + '</div>';
+    if(plus==='self') pop.innerHTML=self57();
+    else if(plus) pop.innerHTML='<div class=mx-plus>'+b('self57',s.pulse?'♥ 내 상태 · 예약됨':'♡ 내 상태')+b('note','작가 노트 · 장면 지시')+b('ooc',ooc?'OOC 끝내기':'OOC로 말하기',ooc)+'</div>';
     else if (editor)
         pop.innerHTML = '<header>' + icon('note') + '<b>작가 노트 · 장면 지시</b>' + ib('note', 'close', '닫기') + '</header>' + [
             [
@@ -2162,16 +2141,16 @@ function notePopup() {
     if (form)
         document.body.style.setProperty('--mx-form-h', form.offsetHeight + 'px');
     pop.hidden = !(editor || plus) || !active() || !s.start;
-    pop.classList.toggle('mx-plusmenu', plus);
+    pop.classList.toggle('mx-plusmenu', plus===true);
     if (pop.hidden)
         return;
     const r = $('send_form').getBoundingClientRect();
     // ＋ 메뉴는 ＋ 위, 주사위 · 선택지 줄을 가리지 않게 그 위에 띄운다
-    const anchor = plus ? buttons.querySelector('[data-act="plus"]')?.getBoundingClientRect() : null;
+    const anchor = plus===true ? buttons.querySelector('[data-act="plus"]')?.getBoundingClientRect() : null;
     const above = plus && !bar.hidden && bar.offsetHeight ? Math.min(r.top, bar.getBoundingClientRect().top) : r.top;
     Object.assign(pop.style, {
         left: (anchor ? Math.max(4, anchor.left - 6) : r.left) + 'px',
-        width: plus ? 'auto' : r.width + 'px',
+        width: plus===true ? 'auto' : r.width + 'px',
         top: above - 6 + 'px',
         maxHeight: Math.max(160, Math.min(innerHeight * 0.6, r.top - 14)) + 'px'
     });
@@ -2387,21 +2366,27 @@ async function act(e) {
     }
     if (a === 'dismiss')
         return info('');
-    if (a === 'mood') {
-        const was = el.classList.contains('on');
-        root.querySelectorAll('.mx-ml.on').forEach(x => x.classList.remove('on'));
-        el.classList.toggle('on', !was);
-        return info('');
+    if(a==='face57'){c.pixel=!i;c.thought=true;config();render();return}
+    if(a==='self57'){plus='self';editor=false;controls();return}
+    if(a==='step57'){
+        const el=$('score57'),v=clamp(Number(el.value)+i,-10,10);
+        el.value=(v>0?'+':'')+v;return;
     }
+    if(a==='set57'||a==='clear57'){
+        if(a==='set57'){
+            const target=$('who57').value, p=s.persons[s.names.indexOf(target)];
+            const change=Number($('score57').value), thought=$('mind57').value.trim();
+            const choice=pop.querySelector('input[name=feeling57]:checked');
+            if(!choice&&!change&&!thought)return tell('전달할 상태를 골라 주세요.');
+            s.pulse={thought,...(choice?{mood:25*Number(choice.value),feeling:faces57[choice.value],before:s.me.mood}:{}),...(change&&p?{target,change,from:p.mine}:{})};
+        }else delete s.pulse;
+        plus=false;commit();tell(s.pulse?'다음 이야기 한 번에 전달해요.':'예약을 비웠어요.');return;
+    }
+
     if (a === 'stage') return togglePanel('relation');
     if (a === 'thought') {
-        const bubble = root.querySelector('.sp-think');
-        if (bubble) {
-            info('');
-            bubble.hidden = !bubble.hidden;
-            return;
-        }
-        return info(person < 0 ? '속마음은 등장인물만 보여요.' : '아직 속마음이 없어요.');
+        if(person<0){plus='self';editor=false;controls();return;}
+        c.pixel=!c.pixel;config();render();return;
     }
     if (a === 'rel') return togglePanel('relation');
     if (a === 'left' || a === 'right') {
@@ -2655,19 +2640,7 @@ async function act(e) {
                 }));
         }
     }
-    if (a === 'em') {
-        // '설렘 +5'처럼 끝에 숫자를 붙이면 기분 점수가 된다
-        const m = cut($('sp-em').value, 20).match(/^(.*?)\s*([+-]\d{1,2})?$/), n = cut(m?.[1] || '', 12);
-        if (n)
-            current().effects.push({
-                name: n,
-                reason: cut($('sp-reason').value),
-                until: s.now + 120,
-                pts: clamp(m[2], -20, 20)
-            });
-    }
-    if (a === 'delEm')
-        current().effects.splice(i, 1);
+
     if (a === 'delRoutine')
         s.routines.splice(i, 1);
     if (a === 'event') {
