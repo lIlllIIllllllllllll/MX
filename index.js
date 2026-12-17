@@ -34,7 +34,7 @@ import {
     stripPetal,
     logCash,
     petalBlocks
-} from './core.js?v=0432';
+} from './core.js?v=0433';
 import {
     DAY,
     clockOf as fmt,
@@ -47,7 +47,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0432';
+} from './time.js?v=0433';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -524,14 +524,23 @@ function moods(p) {
     let n = list[0]?.name || '평온', count = sum.get(n) || 0;
     const pts = list.reduce((a, x) => a + (Number(x.pts) || 0), 0);
     const kind = moodKind(n), tone = kind === 'calm' ? (pts < 0 ? MOOD.sad[0] : pts > 0 ? MOOD.happy[0] : MOOD.calm[0]) : MOOD[kind][0];
-    const tip = x => x.name + (x.pts ? ' ' + (x.pts > 0 ? '+' : '') + x.pts : '') + '\n' + (x.reason || '이유 없음') + '\n' + left(x.until - s.now) + ' 남음';
-    const top = list.find(x => x.name === n);
-    const main = '<button class=mx-moodlet data-act="mood" title="' + esc(top ? tip(top) : '평온\n특별한 감정 없이 편안해요') + '">' + moodTile(n) + '<b>' + esc((count >= 2 ? '아주 ' : '') + n) + '</b>' + (top?.pts ? '<small>' + (top.pts > 0 ? '+' : '') + top.pts + '</small>' : '') + '</button>';
-    const rest = list.filter(x => x !== top), mini = rest.slice(0, more ? 6 : 2).map(x => '<button class=mx-mini data-act="mood" title="' + esc(tip(x)) + '">' + moodTile(x.name) + '</button>').join('');
+    // 심즈 무드렛처럼 : 기분마다 네모 타일 하나, 누르면 카드 (이름 +세기 · (이유) · 설명 · 남은 시간)
+    const group = new Map();
+    for (const x of list) {
+        const g = group.get(x.name) || { name: x.name, pts: 0, why: [], until: 0 };
+        g.pts += Number(x.pts) || 0;
+        if (x.reason && !g.why.includes(x.reason))
+            g.why.push(x.reason);
+        g.until = Math.max(g.until, x.until);
+        group.set(x.name, g);
+    }
+    const card = g => '<span class=mx-card>' + moodTile(g.name) + '<span><b>' + esc(g.name) + (g.pts ? ' ' + (g.pts > 0 ? '+' : '') + g.pts : '') + '</b><em>(' + esc(g.why.join(', ') || (g.until ? '이유 모름' : '지금은 별일 없음')) + ')</em><small>' + MOOD_SAY[moodKind(g.name)] + '</small>' + (g.until ? '<u>' + left(g.until - s.now) + '</u>' : '') + '</span></span>';
+    const all = group.size ? [...group.values()] : [{ name: '평온', pts: 0, why: [], until: 0 }];
+    const tiles = all.slice(0, 6).map(g => '<button class=mx-ml data-act="mood" aria-label="' + esc(g.name) + '">' + moodTile(g.name) + card(g) + '</button>').join('');
     return {
         tone,
         count,
-        html: '<div class="sp-mood mx-moods">' + main + (rest.length ? '<div class=mx-minis>' + mini + (rest.length > 2 ? b('more', more ? '‹' : '+' + (rest.length - 2)) : '') + '</div>' : '') + '</div>'
+        html: '<div class="sp-mood mx-moods">' + tiles + '</div>'
     };
 }
 // 기분 아이콘 : 이름으로 갈래를 정해 작은 네모 얼굴을 그린다 (AI를 더 부르지 않는다)
@@ -544,6 +553,7 @@ const MOOD = {
     nervous: ['#f2a679', '<circle cx="8.7" cy="10.6" r="1.1" fill="#4a3640" stroke="none"/><circle cx="15.3" cy="10.6" r="1.1" fill="#4a3640" stroke="none"/><path d="M8.5 15.6q1-1 1.8 0t1.8 0t1.8 0t1.8 0"/><circle cx="6.6" cy="13.4" r="1.3" fill="#fff" stroke="none" opacity=".7"/><circle cx="17.4" cy="13.4" r="1.3" fill="#fff" stroke="none" opacity=".7"/>'],
     calm: ['#8cc4a8', '<path d="M7 11h3M14 11h3"/><path d="M9.5 14.8q2.5 1.7 5 0"/>']
 };
+const MOOD_SAY = { happy: '기분이 들떠 있어요.', love: '마음이 두근거려요.', sad: '마음이 가라앉아 있어요.', angry: '속이 부글부글 끓어요.', tired: '몸도 마음도 지쳐 있어요.', nervous: '마음이 조마조마해요.', calm: '마음이 잔잔해요.' };
 const moodKind = n => /화|격노|분노|짜증|억울|질투/.test(n) ? 'angry' : /슬픔|우울|외로|서운|눈물|상처/.test(n) ? 'sad' : /피곤|피로|졸|지침/.test(n) ? 'tired' : /불안|긴장|초조|당황|걱정|두려/.test(n) ? 'nervous' : /설렘|사랑|수줍|두근|애정|그리움/.test(n) ? 'love' : /기쁨|행복|신남|즐거|만족|뿌듯|안도/.test(n) ? 'happy' : 'calm';
 const moodTile = n => {
     const [bg, face] = MOOD[moodKind(n)];
@@ -1961,7 +1971,13 @@ async function act(e) {
     }
     if (a === 'dismiss')
         return info('');
-    if (a === 'stage' || a === 'mood')
+    if (a === 'mood') {
+        const was = el.classList.contains('on');
+        root.querySelectorAll('.mx-ml.on').forEach(x => x.classList.remove('on'));
+        el.classList.toggle('on', !was);
+        return info('');
+    }
+    if (a === 'stage')
         return info(el.title);
     if (a === 'thought') {
         // 속마음 말풍선이 있으면 그 말풍선을 다시 띄운다 (같은 말을 상자로 한 번 더 띄우지 않는다)

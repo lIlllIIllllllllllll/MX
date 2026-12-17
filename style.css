@@ -3952,19 +3952,6 @@ body #sp-pop footer small {
 }
 
 /* ── 0.4.23 입력창 위 줄 : 가로 스크롤 없이 줄바꿈 ── */
-body #sp-bar .sp-choices {
-    flex-wrap: wrap;
-    overflow: visible;
-}
-body #sp-bar .sp-choices button {
-    white-space: normal;
-    flex: 0 1 auto;
-    max-width: 100%;
-    text-align: left;
-}
-body #sp-bar .sp-choices button:first-child {
-    position: static;
-}
 body #sp-bar {
     overflow-x: hidden;
 }
@@ -4192,14 +4179,6 @@ body #sp-root .sp-stage .sp-think:before {
     100% { opacity: 0; transform: translateY(-4px); }
 }
 
-/* 무드렛 : 작은 네모 얼굴 + 기분 이름 */
-body #sp-root .sp-stage .sp-mood.mx-moods {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 5px;
-    overflow: visible;
-}
 body #sp-root .mx-tile {
     display: inline-grid;
     place-items: center;
@@ -4214,63 +4193,6 @@ body #sp-root .mx-tile {
 body #sp-root .mx-tile svg {
     width: 21px;
     height: 21px;
-}
-body #sp-root .sp-stage .mx-moodlet {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    width: auto;
-    height: auto;
-    padding: 3px 10px 3px 3px;
-    border-radius: 13px;
-    background: #fffdfbe6;
-    border: 1.5px solid #fff;
-    box-shadow: 0 2px 8px #4a36401f;
-    color: #4a3640;
-    font-size: 13px;
-    text-shadow: none;
-    cursor: pointer;
-    transition: transform .2s cubic-bezier(.3,1.6,.5,1);
-}
-body #sp-root .sp-stage .mx-moodlet:hover {
-    transform: translateY(-2px);
-}
-body #sp-root .sp-stage .mx-moodlet b {
-    font-weight: 700;
-    letter-spacing: 0;
-}
-body #sp-root .sp-stage .mx-moodlet small {
-    font-size: 11px;
-    font-weight: 700;
-    color: #b0607a;
-}
-body #sp-root .sp-stage .mx-minis {
-    display: flex;
-    gap: 4px;
-    grid-template-rows: none;
-}
-body #sp-root .sp-stage .mx-minis button {
-    width: auto;
-    height: auto;
-    padding: 0;
-    background: none;
-    border: 0;
-    font-size: 11px;
-}
-body #sp-root .sp-stage .mx-minis .mx-tile {
-    width: 22px;
-    height: 22px;
-    border-radius: 7px;
-}
-body #sp-root .sp-stage .mx-minis .mx-tile svg {
-    width: 16px;
-    height: 16px;
-}
-body #sp-root .sp-stage .mx-minis>button:not(.mx-mini) {
-    padding: 2px 6px;
-    border-radius: 8px;
-    background: #fffdfbcc;
-    color: #4a3640;
 }
 
 /* 무드렛 설명 · 속마음 없을 때 안내 : 작은 카드 */
@@ -4293,4 +4215,130 @@ body #sp-root #sp-info::first-line {
     font-weight: 700;
     font-size: 14px;
     color: #b0607a;
+}
+
+/* ── 0.4.33 선택지 한 줄 가로 스크롤 · 심즈 무드렛 · 속마음 맨 위 ── */
+body #sp-bar .sp-choices {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    min-width: 0;
+    max-width: 100%;
+    overscroll-behavior-x: contain;
+}
+body #sp-bar .sp-choices button {
+    flex: none;
+    white-space: nowrap;
+    max-width: none;
+}
+body #sp-bar .sp-choices button:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--paper);
+}
+
+/* 속마음 : 그림 맨 위 가운데, 얼굴을 가리지 않게 */
+body #sp-root .sp-stage .sp-think {
+    top: 6px;
+    left: 0;
+    right: 0;
+    bottom: auto;
+    margin: 0 auto;
+    width: max-content;
+    max-width: 66%;
+    z-index: 4;
+    border-radius: 16px;
+}
+body #sp-root .sp-stage .sp-think:after {
+    left: 50%;
+    margin-left: -4px;
+    box-shadow: 4px 9px 0 -3px #fffdfb, 4px 9px 0 -1px #f1b9c9;
+}
+
+/* 무드렛 : 네모 타일만 나란히, 누르면(마우스 올리면) 카드 */
+body #sp-root .sp-stage .sp-mood.mx-moods {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 5px;
+    overflow: visible;
+    max-width: 70%;
+    z-index: 5;
+}
+body #sp-root .sp-stage .mx-ml {
+    position: relative;
+    width: auto;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    cursor: pointer;
+    transition: transform .18s cubic-bezier(.3,1.6,.5,1);
+}
+body #sp-root .sp-stage .mx-ml:hover,
+body #sp-root .sp-stage .mx-ml.on {
+    transform: translateY(-2px);
+}
+body #sp-root .sp-stage .mx-ml.on>.mx-tile {
+    outline: 2px solid #5b8fd6;
+    outline-offset: 1px;
+}
+body #sp-root .sp-stage .mx-card {
+    display: none;
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 8px);
+    width: max-content;
+    max-width: min(240px, 72vw);
+    gap: 9px;
+    align-items: flex-start;
+    padding: 9px 12px 9px 9px;
+    text-align: left;
+    color: #2f3a4a;
+    text-shadow: none;
+    font-weight: 400;
+    background: #fbfdff;
+    border: 1.5px solid #cfdcee;
+    border-radius: 10px;
+    box-shadow: 0 6px 18px #2f3a4a2e;
+    pointer-events: none;
+}
+body #sp-root .sp-stage .mx-ml:hover>.mx-card,
+body #sp-root .sp-stage .mx-ml.on>.mx-card {
+    display: flex;
+}
+body #sp-root .sp-stage .mx-card .mx-tile {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+}
+body #sp-root .sp-stage .mx-card .mx-tile svg {
+    width: 25px;
+    height: 25px;
+}
+body #sp-root .sp-stage .mx-card>span {
+    display: grid;
+    gap: 1px;
+    white-space: normal;
+}
+body #sp-root .sp-stage .mx-card b {
+    font-size: 14px;
+    font-weight: 700;
+}
+body #sp-root .sp-stage .mx-card em {
+    font-style: normal;
+    font-size: 11.5px;
+    color: #4f86cf;
+}
+body #sp-root .sp-stage .mx-card small {
+    font-size: 12px;
+    color: #45505f;
+}
+body #sp-root .sp-stage .mx-card u {
+    text-decoration: none;
+    font-size: 11px;
+    color: #8a93a0;
+    margin-top: 2px;
 }
