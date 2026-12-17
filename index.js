@@ -1,3 +1,4 @@
+import {checkpoint,record,deletionPlan,recount,tokenOf} from './rollback.js?v=0509';
 import {collectOpening, inferOpening, planOpening} from './opening.js?v=0507';
 // 미트볼 X · 화면과 실리태번 연결
 // core.js : 상태, 비밀, AI에 보낼 지시문, 답에서 변화 읽기 / time.js : 날짜와 시간 계산
@@ -200,10 +201,23 @@ async function checkTwins() {
 }
 const active = () => c.enabled && !legacy() && !!activeChat && idOf() === activeChat;
 
+const historyKey=key+'_history';
+let history59=[];
+function recount59(){
+    const {next,rows}=recount(s,ctx().chat,c,persona());
+    const labels=['호감','신뢰','내 호감','내 신뢰','체력','기분'];
+    const lines=[...s.persons,s.me].map((p,i)=>{
+        const q=next.persons[i]||next.me;
+        return (s.names[i]||'나')+'　'+[...fields,'hp','mood'].map((k,j)=>p[k]===q[k]?'':labels[j]+' '+p[k]+' → '+q[k]).filter(Boolean).join(' · ');
+    });
+    if(!confirm('남은 답변 '+rows.length+'개에 저장된 변화량으로 다시 계산해요. AI 호출 없음\n초기 호감·신뢰 0, 체력 80, 기분 70 기준입니다. 직접 입력한 수치와 초기 설정값은 덮어씁니다. 일정·비밀·소지품은 유지합니다.\n\n'+lines.join('\n')+'\n\n적용할까요?'))return;
+    s=next;history59=rows;prev=null;note='';resetPanels();commit();
+}
 function persist() {
     if (!active())
         return;
     ctx().chatMetadata[key] = s;
+    ctx().chatMetadata[historyKey]=history59;
     ctx().saveMetadataDebounced?.();
 }
 
@@ -306,6 +320,10 @@ function load() {
     if (!saved)
         s.cash = Number(c.startCash) || 0;
     tidyState(s);
+    history59=structuredClone(ctx().chatMetadata?.[historyKey]||[]);
+    const last=ctx().chat[s.lastId];
+    if(!history59.length && s.before && last && !last.is_user && s.got===tokenOf(s.lastId,last))
+        record(history59,s.lastId,last,checkpoint(s.before));
     editing = 0;
     if (!c.rev) {
         c.holidays = true;
@@ -348,6 +366,8 @@ function load() {
     clear();
     render();
     decorate();
+    if(active() && s.start && !history59.length && s.lastId>=ctx().chat.length)
+        tell('이전 버전에서 삭제한 답의 수치가 남아 있어요. 고양이 → 남은 대화로 수치 재계산에서 확인하세요.');
 }
 const current = () => person < 0 ? s.me : s.persons[person] || s.me;
 const name = () => person < 0 ? '나' : s.names[person] || '나';
@@ -684,7 +704,8 @@ function bubble57(p){
     if(person<0)return '<button class="mx57 pixel" data-act=self57 aria-label="내 상태">'+pixel57(Math.round(moodOf(p)/25))+'</button>';
     if(!c.thought)return '';
     const f=p.feel||'', i=/cry|sad|angry|furious|슬픔|화남/i.test(f)?0:/annoy|tired|nerv|upset/i.test(f)?1:/excite|joy|love|laugh/i.test(f)?4:/smile|happy|pleased|reliev/i.test(f)?3:/neutral|calm/i.test(f)?2:Math.round(moodOf(p)/25);
-    return c.pixel||!p.thought?'<button class="mx57 pixel" data-act=thought aria-label="속마음 보기" title="'+esc(p.thought||'아직 속마음이 없어요')+'">'+pixel57(i)+'</button>':'<button class="mx57 thought" data-act=thought title="픽셀 표정으로 전환">'+esc(p.thought)+'</button>';
+    if(!c.pixel&&!p.thought?.trim())return '';
+    return c.pixel?'<button class="mx57 pixel" data-act=thought aria-label="속마음 보기">'+pixel57(i)+'</button>':'<button class="mx57 thought" data-act=thought aria-label="픽셀 표정으로 전환">'+esc(p.thought)+'</button>';
 }
 function self57(){
     const v=s.pulse||{}, who=v.target||s.names[person<0?s.last||0:person]||s.names[0];
@@ -727,7 +748,7 @@ function inline(){
         }break;
     case 'route':html='<div class=mx11route>'+[...(s.recentPlaces||[]),s.place||'장소 미정'].map(v=>'<span>'+esc(v)+'</span>').join('↓')+'</div>';break;
     case 'music11':html='<div class=mx11track><i></i><div>♫ 추천 음악<strong>'+esc(s.song||'아직 추천곡이 없어요.')+'</strong></div></div>'+b('song11','곡 추천받기 · AI 1회');break;
-    case 'cat':html=(person>=0?recoveryPanel(p):'')+mxLine(name()+' · 호감 / 신뢰',deltaText(p,'like')+' / '+deltaText(p,'trust'))+'<small>— 미수신 · ±0 변화 없음</small>'+catPanel();break;
+    case 'cat':html=b('recount59','남은 대화로 수치 재계산 · 무료')+(person>=0?recoveryPanel(p):'')+mxLine(name()+' · 호감 / 신뢰',deltaText(p,'like')+' / '+deltaText(p,'trust'))+'<small>— 미수신 · ±0 변화 없음</small>'+catPanel();break;
     default:return '';
     }
     return '<div class=mx11panel><header>'+(['health','wear'].includes(note)?esc(name())+' · ':'')+esc(({wallet:'지갑',bag:'가방',wear:'차림새',health:'몸과 기분',relation:'관계',route:'동선',music11:'추천곡',cat:'도우미'})[note])+b('close11','×')+'</header>'+html+'</div>';
@@ -751,6 +772,7 @@ function panelAction(a,k,i,el){
     else if(a==='phone11'){tray.who=Math.max(0,person);showPhone()}
     else if(a==='song11')askPanel('music');
     else if(a==='repair11')repair11();
+    else if(a==='recount59')recount59();
     else return false;
     return true;
 }
@@ -2386,6 +2408,7 @@ async function act(e) {
     if (a === 'stage') return togglePanel('relation');
     if (a === 'thought') {
         if(person<0){plus='self';editor=false;controls();return;}
+        if(c.pixel&&!current().thought?.trim())return tell('아직 속마음이 없어요.');
         c.pixel=!c.pixel;config();render();return;
     }
     if (a === 'rel') return togglePanel('relation');
@@ -2763,6 +2786,7 @@ async function change(e) {
                 return;
             remember('복원');
             s = tidyState(data.s);
+            history59=[];
             // 다른 대화의 '읽은 답' 기록은 이 대화와 맞지 않으니 지금 대화 기준으로 다시 잡는다
             const chat = ctx().chat || [];
             s.lastId = chat.findLastIndex(x => !x.is_user && !x.is_system);
@@ -3248,13 +3272,14 @@ function setup() {
             return;
         if (turn && turn.id !== idOf())
             return;
-        const ours = turn && !turn.done;
+        const replay=type==='rollback';
+        const ours = !replay && turn && !turn.done;
         if (ours && turn.ooc)
             return;
         const m = ctx().chat?.[id];
         if (!m || m.is_user || m.is_system)
             return;
-        if (!ours && !parse(m.mes).found)
+        if (!replay && !ours && !parse(m.mes).found)
             return;
         if (ours)
             turn.done = true;
@@ -3262,7 +3287,7 @@ function setup() {
         const token = tokenOf(id, m);
         // 'view' : 이미 받은 다른 스와이프로 넘겼을 때, 보이는 답에 맞춰 수치를 다시 맞춘다
         const view = type === 'view';
-        if (s.seen.includes(token) && !view)
+        if (!replay && s.seen.includes(token) && !view)
             return;
         // 같은 답을 다시 뽑으면(스와이프 · 재생성) 그 답 전 상태로 돌린 뒤 새 답을 적용한다.
         // 전 상태는 대화에 함께 저장해서 새로고침한 뒤에도 두 번 적용되지 않는다. 그 사이 직접 고친 게 있으면 건드리지 않는다.
@@ -3281,6 +3306,9 @@ function setup() {
         }
         if (same && !cont)
             s = structuredClone(s.before);
+        const oldRow=history59.at(-1);
+        const base=oldRow?.id===id && (cont||same)?oldRow.base:checkpoint(s);
+        record(history59,id,m,base,cont?oldRow?.input:s.pulse);
         remember(cont && !same ? '이어 쓰기 ' + id : '답 ' + id);
         if (!cont)
             s.before = structuredClone({
@@ -3341,7 +3369,15 @@ function setup() {
             }
         }
         tray.pick=[];
-        apply(s, c, changes, Number(id),last);
+        if(replay && blocks.length>1){
+            for(const block of blocks){
+                const part=parse(block[0]).data;
+                for(const x of [part.people||[]].flat()){
+                    if(x && typeof x==='object' && isUser(x.name,[persona(),s.me.prefix]))x.name='나';
+                }
+                apply(s,c,part,id,last);
+            }
+        }else apply(s, c, changes, Number(id),last);
         if (c.auto && reply.bad && !view)
             issue(s, '상태 정보가 깨져서 이번 답의 변화를 못 읽었어요', Number(id));
         else if (c.auto && !reply.found)
@@ -3355,11 +3391,11 @@ function setup() {
                 v[0] = '나';
             found = addFoundSecret(s, v);
         }
-        if (prev && dateOf(prev.now) !== dateOf(s.now))
+        if (!replay && prev && dateOf(prev.now) !== dateOf(s.now))
             remindNow();
-        if (view)
+        if (view||replay)
             found = null;
-        if (!view && leaks.length)
+        if (!replay && !view && leaks.length)
             tell('비밀이 샌 것 같아요. 비밀 탭에서 확인해 주세요.');
         else if (found)
             tell((found.kind === '둘만' ? '둘만 아는 일을 적어 뒀어요 · ' : '새 비밀을 찾아 넣었어요 · ') + found.owner);
@@ -3370,7 +3406,7 @@ function setup() {
             token
         ];
         // 문자 · 전화 중에 받은 답은 표시해 둔다 (문자는 메신저처럼 그린다)
-        if (!view && c.phone && s.line) {
+        if (!replay && !view && c.phone && s.line) {
             const mark = {
                 mx_line: s.line,
                 mx_at: s.now
@@ -3388,9 +3424,47 @@ function setup() {
         }
         day = dateOf(s.now);
         month = day.slice(0, 7);
-        commit();
+        if(!replay)commit();
     };
-    const tokenOf = (id, m) => id + '/' + Array.from(m.mes || '').reduce((n, x) => Math.imul(n ^ x.charCodeAt(0), 16777619), -2128831035);
+    function reconcile59(){
+        if(!active()||!s.start||!history59.length)return;
+        const plan=deletionPlan(history59,ctx().chat);
+        if(!plan)return;
+        if(plan.start===0 && plan.base.lastId!=null && plan.base.lastId>=0){
+            const prior=ctx().chat[plan.base.lastId];
+            if(!prior || prior.is_user || prior.is_system || (plan.base.got && plan.base.got!==tokenOf(plan.base.lastId,prior))){
+                history59=[];
+                persist();
+                tell('이전 버전의 복원 기록이 부족해요. 고양이 메뉴에서 남은 대화로 수치를 다시 계산하세요.');
+                return;
+            }
+        }
+        const old=s,rows=history59;
+        try{
+            history59=rows.slice(0,plan.start);
+            s=tidyState(plan.base);
+            if(history59.length)s.before=structuredClone(history59.at(-1).base);
+            for(const {id,input} of plan.keep){
+                if(input){
+                    const p=s.persons[s.names.indexOf(input.target)];
+                    s.pulse={...input,before:s.me.mood,from:p?.mine||0};
+                }
+                take(id,'rollback');
+            }
+            // Notes and user controls are not generated by replies.
+            for(const k of ['notes','rules','quiet','routines','line'])s[k]=old[k];
+            if(old.pulse)s.pulse=old.pulse;
+            prev=null;note='';resetPanels();
+            person=Math.min(person,s.persons.length-1);
+            day=dateOf(s.now);month=day.slice(0,7);
+            commit();decorate();
+        }catch(error){
+            history59=rows;s=old;
+            console.error('[MX] rollback',error);
+            tell('삭제 전 상태를 유지했어요. 고양이 메뉴에서 수치를 다시 계산할 수 있어요.');
+        }
+    }
+    on('MESSAGE_DELETED',reconcile59);
     // 놓친 마지막 답이 있으면(아직 안 읽은 새 답) 한 번 읽는다
     const catchUp = () => {
         if (!active() || !s.start)
@@ -3412,7 +3486,11 @@ function setup() {
         if (type !== 'impersonate')
             translateReply(Number(id));
     });
-    on('CHAT_CHANGED', () => setTimeout(catchUp, 300));
+    on('CHAT_CHANGED', () => setTimeout(()=>{
+        if(!active()||!s.start||turn)return;
+        if(history59.at(-1)?.id>=ctx().chat.length)reconcile59();
+        catchUp();
+    },300));
     for (const event of [
             'GENERATION_ENDED',
             'GENERATION_STOPPED'
