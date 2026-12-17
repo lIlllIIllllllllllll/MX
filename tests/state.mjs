@@ -60,3 +60,22 @@ old.promises=['책 돌려주기','우산 돌려주기'];
 apply(old,cfg,{event:['tomorrow','AM','도서관에 책 돌려주기','11:30']});
 assert.deepEqual(old.promises,['우산 돌려주기']);
 assert.equal(old.events[0].time,'11:30');
+
+import {personChanges} from '../core.js';
+import {planOpening,collectOpening} from '../opening.js';
+const [merged]=personChanges([{name:'A',stats:{호감도:'+2',신뢰:'−1'}},{name:'A',delta:{mine:'±0'}}]);
+assert.deepEqual([merged.like,merged.trust,merged.mine,merged.faith],[2,-1,0,undefined]);
+const blank=initial();
+addPerson(blank,'A');
+const {source}=await collectOpening({name1:'B',name2:'A',chat:[],chatMetadata:{world_info:'book'},loadWorldInfo:async()=>({entries:[
+    {constant:true,content:'호감 17, 신뢰 24. 09:30'},
+    {constant:true,disable:true,content:'excluded'}
+]})},['A']);
+assert.equal(source.lore.length,1);
+const trial=(like)=>planOpening(blank,{cash:372,people:[{name:'A',like,trust:24}]},source,new Set(['cash'])).next;
+assert.equal(trial(17).persons[0].like,17);
+assert.equal(trial(17).persons[0].trust,24);
+assert.equal(trial(30).persons[0].like,0);
+assert.equal(trial(17).cash,blank.cash);
+assert.equal(blank.persons[0].like,0);
+console.log('opening and relationship checks passed');

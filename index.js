@@ -1,3 +1,4 @@
+import {collectOpening, inferOpening, planOpening} from './opening.js?v=0502';
 // 미트볼 X · 화면과 실리태번 연결
 // core.js : 상태, 비밀, AI에 보낼 지시문, 답에서 변화 읽기 / time.js : 날짜와 시간 계산
 // 화면은 render()가 그리고, 누른 동작은 data-act → act(), 입력값은 change()가 받는다.
@@ -14,6 +15,8 @@ import {
     fields,
     prompt,
     promiseLabel,
+    personChanges,
+    sameName,
     bySchedule,
     parse,
     apply,
@@ -36,7 +39,7 @@ import {
     stripPetal,
     logCash,
     petalBlocks
-} from './core.js?v=0501d';
+} from './core.js?v=0502';
 import {
     DAY,
     clockOf as fmt,
@@ -143,7 +146,79 @@ function config() {
     ctx().saveSettingsDebounced();
 }
 
+const themeChoices=['딸기우유','세이지','사탕','연애','메신저','기존'];
+const currentTheme=()=>themeChoices.includes(c.theme)?c.theme:'딸기우유';
+function themePicker(){
+    return '<div class=mx-themes aria-label="미트볼 화면 스타일">'+themeChoices.map((v,i)=>
+        '<button type="button" data-act="theme52:'+i+'" aria-pressed="'+(currentTheme()===v)+'"><i></i>'+(v==='기존'?'C테 원본':v)+'</button>').join('')+'</div><small>실리태번의 테마와 내 말 다듬기 설정은 유지돼요.</small>';
+}
+let openingState={};
+function openingPicker(){
+    if(s.start||s.turns||s.lastId!=null)return '';
+    const {busy,rows,error,summary}=openingState;
+    return '<div class=mx-opening>'+pet('focus')+'<b>첫 장면 자동 세팅</b><small>첫 메시지·카드·페르소나와 연결된 로어북의 관련 항목을 현재 모델로 읽어요. 직접 적은 내용은 유지해요.</small>'+
+        (busy?'<p role=status>시작 정보를 읽고 있어요…</p>':rows?
+        '<small>'+esc(summary)+'</small>'+rows.map(([label,v])=>mxLine(label,v)).join('')+
+        (rows.length?row(b('useOpening','적용하고 시작',true),b('editOpening','채운 뒤 수정'),b('dropOpening','취소')):b('dropOpening','다시 설정')):
+        (error?'<p>'+esc(error)+'</p>':'')+b('readOpening','로어북 읽고 자동으로 채우기 · AI 1회',true))+'</div>';
+}
+async function readOpening(){
+    if(!active()||s.start||s.turns||s.lastId!=null||openingState.busy)return;
+    const task=openingState={busy:true};
+    const snapshot=JSON.stringify(s),chatLength=ctx().chat.length;
+    const valid=()=>task===openingState&&active()&&tab==='시작'&&!s.start&&ctx().chat.length===chatLength&&JSON.stringify(s)===snapshot;
+    render();
+    try{
+        const {source,failed}=await collectOpening(ctx(),s.names);
+        if(!valid())return;
+        const data=await inferOpening(ctx(),source);
+        if(!valid())return;
+        const {next,rows}=planOpening(s,data,source,new Set(s.openingLocks||[]));
+        const books=[...new Set(source.lore.map(item=>item.book))];
+        const summary=(books.length?'로어북 '+books.join(', ')+' · '+source.lore.length+'항목':'관련 로어북 항목 없음 · 카드와 대화 참고')+(failed.length?' · 불러오지 못한 책 '+failed.length+'개':'')+(rows.length?'':' · 새로 채울 내용이 없어요.');
+        openingState={next,rows,summary,snapshot,chatLength};
+    }catch{
+        if(valid())openingState={error:'자동으로 읽지 못했어요. 연결을 확인하거나 직접 시작할 수 있어요.'};
+    }finally{
+        if(task===openingState)openingState={error:'입력이 달라져 분석을 중단했어요.'};
+        if(active()&&tab==='시작')render();
+    }
+}
+function openingAction(a){
+    if(a==='readOpening'){readOpening();return}
+    if(a==='dropOpening'){openingState={};render();return}
+    const {next,snapshot,chatLength}=openingState;
+    openingState={};
+    if(!next||s.start||tab!=='시작'||snapshot!==JSON.stringify(s)||ctx().chat.length!==chatLength){
+        render();return tell('입력이 바뀌어 적용하지 않았어요. 다시 읽어 주세요.');
+    }
+    s=next;
+    day=dateOf(s.now);month=day.slice(0,7);
+    if(a==='useOpening'){s.start=true;tab='인물'}
+    commit();
+}
+const unit52=()=>s.unit || c.unit;
+const rate52=()=>s.unit ? (s.unitRate||0) : c.rate;
+function missing52(p){
+    if(!p||s.lastId==null||!c.relations)return [];
+    if(p.reported)return fields.filter(k=>!p.reported.includes(k)&&!Object.hasOwn(p.delta||{},k));
+    const data=parse(ctx().chat[s.lastId]?.mes||'').data;
+    const who=s.names[s.persons.indexOf(p)];
+    const received=new Set(Object.keys(p.delta||{}));
+    for(const entry of personChanges(data.people)){
+        if(sameName(s,entry.name)===who)for(const k of fields)if(Number.isFinite(entry[k]))received.add(k);
+    }
+    return fields.filter(k=>!received.has(k));
+}
+function recoveryPanel(p){
+    const missing=missing52(p);
+    if(!missing.length)return '';
+    const labels=['호감','신뢰','내 호감','내 신뢰'];
+    return '<div class=mx-repair><b>마지막 답에서 빠진 값</b><p>'+missing.map(k=>labels[fields.indexOf(k)]).join(' · ')+'</p><small>직전 입력과 답변에서 변화량을 다시 추정해요. 확인 전에는 저장하지 않아요.</small>'+b('repair11',tray.pending?'분석 중…':'누락 수치 복구 · AI 1회',true)+'</div>';
+}
+
 function load() {
+    openingState={};
     resetPanels();
     conPick.clear();
     clearQueue();
@@ -523,7 +598,7 @@ function localWeather(v){
 }
 function deltaText(p,k){
     const d=p.delta?.[k];
-    return d ? (d>0?'+':'')+d : p.reported?.includes(k)?'±0':'—';
+    return d ? (d>0?'+':'')+d : p.reported?.includes(k)||(!p.reported&&s.lastId!=null&&!missing52(p).includes(k))?'±0':'—';
 }
 function moods(p){
     const list=feelings(p,s.now).reverse();
@@ -563,7 +638,7 @@ function inline(){
     let html='';
     switch(note){
     case 'wallet':
-        html='<div class=mx11card>'+pet('proud')+'내 잔액<strong>'+esc(s.cash.toLocaleString()+c.unit)+'</strong>'+esc(dateOf(s.now))+'</div><div class=mx11receipt>'+([...s.ledger].reverse().slice(0,6).map(x=>mxLine(dateOf(x.t).slice(5)+' '+(x.m||'거래'),(x.v>0?'+':'')+x.v.toLocaleString()+c.unit)).join('')||'최근 거래 없음')+'</div><details><summary>잔액·화폐 수정</summary>'+walletSettings()+'</details>';break;
+        html='<div class=mx11card>'+pet('proud')+'내 잔액<strong>'+esc(s.cash.toLocaleString()+unit52())+'</strong>'+esc(dateOf(s.now))+'</div><div class=mx11receipt>'+([...s.ledger].reverse().slice(0,6).map(x=>mxLine(dateOf(x.t).slice(5)+' '+(x.m||'거래'),(x.v>0?'+':'')+x.v.toLocaleString()+unit52())).join('')||'최근 거래 없음')+'</div><details><summary>잔액·화폐 수정</summary>'+walletSettings()+'</details>';break;
     case 'bag': {
         const all=s.bag.map(v=>bagItem(v)),idx=Math.min(tray.item,all.length-1),it=all[idx];
         html=pet('box')+'<div class=mx11grid>'+all.map((v,i)=>'<button data-act="pick11:'+i+'" class="'+(idx===i?'active':'')+'"><strong>'+(/열쇠|key/i.test(v.n)?'⚿':/음료|차$|커피|coffee/i.test(v.n)?'☕':/책|book/i.test(v.n)?'📖':/약|붕대|거즈/.test(v.n)?'✚':/옷|셔츠|코트/.test(v.n)?'👕':'📦')+'</strong>'+esc(v.n)+' ×'+v.q+'</button>').join('')+'</div>'+(it?mxLine(it.n,it.d||'설명 없음')+row(b('plusItem:'+idx,'＋'),b('drop:'+idx,it.q>1?'−':'제거')):'가방이 비어 있어요.')+row('<input id=sp-item maxlength=60 placeholder="물건 이름 · 설명"><input type=number id=sp-num min=1 value=1 aria-label="수량">',b('additem','추가'));break;
@@ -574,11 +649,11 @@ function inline(){
     case 'relation':
         if(other){
             const n=s.names[s.persons.indexOf(other)];
-            html='<div class=mx11pair>'+esc(n)+'　♡　'+esc(persona())+'<strong>'+esc(other.stage||'관계 미정')+'</strong></div>'+row(b('dir11:0',n+' → 나',!tray.reverse),b('dir11:1','나 → '+n,tray.reverse))+fields.slice(tray.reverse?2:0,tray.reverse?4:2).map((k,i)=>mxLine(i?'신뢰':'호감',other[k]+'  '+deltaText(other,k))+mxMeter((other[k]+100)/2,i?'#649fc7':'#cd6481')+(other.delta[k]?'<small>'+esc(other.why[k])+'</small>':'')).join('')+'<small>−100 ~ 100 · — 미수신 · ±0 변화 없음</small>'+b('edit','관계 수정');
+            html='<div class=mx11pair>'+esc(n)+'　♡　'+esc(persona())+'<strong>'+esc(other.stage||'관계 미정')+'</strong></div>'+row(b('dir11:0',n+' → 나',!tray.reverse),b('dir11:1','나 → '+n,tray.reverse))+fields.slice(tray.reverse?2:0,tray.reverse?4:2).map((k,i)=>mxLine(i?'신뢰':'호감',other[k]+'  '+deltaText(other,k))+mxMeter((other[k]+100)/2,i?'#649fc7':'#cd6481')+(other.delta[k]?'<small>'+esc(other.why[k])+'</small>':'')).join('')+'<small>−100 ~ 100 · — 미수신 · ±0 변화 없음</small>'+recoveryPanel(other)+b('edit','관계 수정');
         }break;
     case 'route':html='<div class=mx11route>'+[...(s.recentPlaces||[]),s.place||'장소 미정'].map(v=>'<span>'+esc(v)+'</span>').join('↓')+'</div>';break;
     case 'music11':html='<div class=mx11track><i></i><div>♫ 추천 음악<strong>'+esc(s.song||'아직 추천곡이 없어요.')+'</strong></div></div>'+b('song11','곡 추천받기 · AI 1회');break;
-    case 'cat':html=(person>=0&&c.auto&&c.relations&&s.lastId!=null&&fields.some(k=>!p.reported?.includes(k))?b('repair11','누락 수치 다시 읽기 · AI 1회'):'')+mxLine(name()+' · 호감 / 신뢰',deltaText(p,'like')+' / '+deltaText(p,'trust'))+'<small>— 미수신 · ±0 변화 없음</small>'+catPanel();break;
+    case 'cat':html=(person>=0?recoveryPanel(p):'')+mxLine(name()+' · 호감 / 신뢰',deltaText(p,'like')+' / '+deltaText(p,'trust'))+'<small>— 미수신 · ±0 변화 없음</small>'+catPanel();break;
     default:return '';
     }
     return '<div class=mx11panel><header>'+(['health','wear'].includes(note)?esc(name())+' · ':'')+esc(({wallet:'지갑',bag:'가방',wear:'차림새',health:'몸과 기분',relation:'관계',route:'동선',music11:'추천곡',cat:'도우미'})[note])+b('close11','×')+'</header>'+html+'</div>';
@@ -611,12 +686,13 @@ function panelAction(a,k,i,el){
     return true;
 }
 async function repair11(){
-    if(tray.pending||person<0||!active())return;
-    const epoch=tray.epoch,p=current(),id=s.lastId,who=name(),msg=ctx().chat[id];
+    if(tray.pending||!active())return;
+    const epoch=tray.epoch,id=s.lastId,msg=ctx().chat[id];
+    const idx=person<0?(s.last||0):person,p=s.persons[idx],who=s.names[idx];
     if(!msg||msg.is_user)return tell('분석할 답변이 없어요.');
-    const missing=fields.filter(k=>!p.reported?.includes(k));
+    const missing=missing52(p);
     if(!missing.length)return;
-    const source=msg.mes;
+    const source=msg.mes, initialStats=JSON.stringify(p);
     tray.pending=true;
     tell('누락된 관계 변화만 확인 중이에요.');
     try{
@@ -624,18 +700,21 @@ async function repair11(){
             systemPrompt:'Evaluate the last exchange for the named character. Return JSON only with missing signed integer deltas -3..3. like,trust: character toward user; mine,faith: user toward character. Use 0 absent evidence. Include why in Korean. Never use totals.',
             prompt:JSON.stringify({character:who,user:persona(),missing,previous:cut(ctx().chat[id-1]?.mes,1200),reply:cut(parse(source).body,3500)}),trimNames:false
         });
-        if(epoch!==tray.epoch||!active()||s.lastId!==id||current()!==p||ctx().chat[id]?.mes!==source)return;
-        const obj=JSON.parse(String(result).replace(/^```(?:json)?\s*|\s*```$/gi,''));
+        if(epoch!==tray.epoch||!active()||s.lastId!==id||s.persons[idx]!==p||JSON.stringify(p)!==initialStats||ctx().chat[id]?.mes!==source)return;
+        const obj=JSON.parse(String(result).trim().replace(/^```(?:json)?\s*|\s*```$/gi,''));
         const values=missing.filter(k=>Number.isInteger(obj[k])&&Math.abs(obj[k])<=3&&!p.reported?.includes(k));
         if(!values.length)throw Error();
         const names={like:'호감',trust:'신뢰',mine:'내 호감',faith:'내 신뢰'};
-        if(!confirm(values.map(k=>names[k]+' '+(obj[k]>0?'+':'')+obj[k]).join(' · ')+'\n'+cut(obj.why,120)+'\n이 변화량을 적용할까요?'))return;
+        if(!confirm(who+' · 추정치\n'+values.map(k=>names[k]+' '+p[k]+' → '+clamp(p[k]+obj[k],-100,100)).join('\n')+'\n'+cut(obj.why,120)+'\n이 변화량을 적용할까요?'))return;
         remember('누락 수치 보완');
+        p.reported??=fields.filter(k=>!missing.includes(k));
+        p.delta??={};
+        p.why??={};
         for(const k of values){
             const prev=p[k];
             p[k]=clamp(prev+obj[k],-100,100);
             p.delta[k]=p[k]-prev;
-            p.why[k]=cut(obj.why);
+            p.why[k]='재평가 · '+cut(obj.why);
             (p.reported??=[]).push(k);
         }
         commit();
@@ -898,12 +977,12 @@ function home() {
     const strip = (c.plan ? b('달력',schedule || '일정·약속 없음') : '') + (c.music ? b('music11','♫ '+(s.song||'추천곡 받기')) : '');
     const tape = strip ? '<div class="sp-tape mx-strip"><span>'+strip+'</span></div>' : '';
     let body = '<div class=sp-stage style="--glow:' + m.tone + ';--light:' + (c.moods ? Math.min(0.86, 0.16 + m.count * 0.19) : 0) + '"><div class=sp-portraits><div class=sp-fallback>' + con('stage') + '</div>' + (c.art ? '<img id=sp-art hidden alt="" data-act="thought">' : '') + '</div>' + '<div class=sp-switch>' + b('left', '‹') + b('edit', name()) + b('right', '›') + '</div>' + (c.moods ? m.html : '') + lt + rt + (c.thought && person >= 0 && p.thought ? '<div class=sp-think>' + esc(p.thought) + '</div>' : '') + '<button id=sp-info data-act="dismiss" hidden></button></div>';
-    return tape + body + '<div class=sp-pockets>' + (c.money ? ib('wallet', 'wallet', '지갑' + (c.unit !== '원' && c.rate > 1 ? ' · 약 ' + Math.round(s.cash * c.rate).toLocaleString() + '원' : ''), s.cash.toLocaleString() + c.unit) + ib('bag', 'bag', '가방', '가방' + (s.bag.length ? ' ' + s.bag.length : '')) : '') + ib('wear', 'wear', '차림새', '차림새') + (c.assistant ? '<button type=button data-act=cat title="도우미">' + con('pocket', 'mx-cat') + '</button>' : '') + '</div><div id=sp-inline>' + inline() + '</div>';
+    return tape + body + '<div class=sp-pockets>' + (c.money ? ib('wallet', 'wallet', '지갑' + (unit52() !== '원' && rate52() > 1 ? ' · 약 ' + Math.round(s.cash * rate52()).toLocaleString() + '원' : ''), s.cash.toLocaleString() + unit52()) + ib('bag', 'bag', '가방', '가방' + (s.bag.length ? ' ' + s.bag.length : '')) : '') + ib('wear', 'wear', '차림새', '차림새') + (c.assistant ? '<button type=button data-act=cat title="도우미">' + con('pocket', 'mx-cat') + '</button>' : '') + '</div><div id=sp-inline>' + inline() + '</div>';
 }
 
 function walletSettings() {
     if (note === 'wallet') {
-        return box(input('잔액', 'cash', s.cash, 'number') + input('화폐 이름', 'c.unit', c.unit) + (c.unit === '원' ? '<small>코인, 골드처럼 바꾸면 원으로 대략 얼마인지 적을 수 있어요.</small>' : input('1' + c.unit + '은 대략 몇 원', 'c.rate', c.rate, 'number') + '<small>' + s.cash.toLocaleString() + c.unit + ' ≈ ' + Math.round(s.cash * c.rate).toLocaleString() + '원 · AI도 이 값으로 물건값을 맞춰요</small>'));
+        return box(input('잔액', 'cash', s.cash, 'number') + input('화폐 이름', 'c.unit', unit52()) + (unit52() === '원' ? '<small>코인, 골드처럼 바꾸면 원으로 대략 얼마인지 적을 수 있어요.</small>' : input('1' + unit52() + '은 대략 몇 원', 'c.rate', rate52(), 'number') + '<small>' + s.cash.toLocaleString() + unit52() + ' ≈ ' + Math.round(s.cash * rate52()).toLocaleString() + '원 · AI도 이 값으로 물건값을 맞춰요</small>'));
     }
     return '';
 }
@@ -1208,12 +1287,12 @@ function page() {
     case '세부':
         return extraPage();
     case '시작':
-        return box('<div class=mx-hello>' + con('start') + '<h3>처음 만나는 장면</h3></div><p>계절만 골라도 날짜가 정해져요. 연도는 ‹ › 로, 날짜와 시각은 아래에서 바꿔요.</p>' + row(...[
+        return openingPicker()+box('<div class=mx-hello>' + con('start') + '<h3>처음 만나는 장면</h3></div><p>계절만 골라도 날짜가 정해져요. 연도는 ‹ › 로, 날짜와 시각은 아래에서 바꿔요.</p>' + row(...[
             '봄',
             '여름',
             '가을',
             '겨울'
-        ].map((v, i) => b('season:' + i, v, Math.floor((Number(dateOf(s.now).slice(5, 7)) % 12) / 3) === (i + 1) % 4))) + yearRow() + input('날짜', 'now', dateOf(s.now) + 'T' + fmt(s.now), 'datetime-local') + input('장소', 'place', s.place) + input('날씨', 'weather', s.weather) + input('시작 잔액', 'cash', s.cash, 'number') + input('화폐', 'c.unit', c.unit) + (s.names.length ? row(...s.names.map((n, i) => b('unname:' + i, n + ' ×', false, '빼기'))) : '') + row('<input id=sp-new placeholder="주요 인물 이름">', b('new', '추가')) + b('start', '이 대화에서 시작', true) + '<p>상태는 대화별로 저장돼요. AI를 따로 부르지 않고 본편 답에 변화를 함께 받아요.</p>');
+        ].map((v, i) => b('season:' + i, v, Math.floor((Number(dateOf(s.now).slice(5, 7)) % 12) / 3) === (i + 1) % 4))) + yearRow() + input('날짜', 'now', dateOf(s.now) + 'T' + fmt(s.now), 'datetime-local') + input('장소', 'place', s.place) + input('날씨', 'weather', s.weather) + input('시작 잔액', 'cash', s.cash, 'number') + input('화폐', 'c.unit', unit52()) + (s.names.length ? row(...s.names.map((n, i) => b('unname:' + i, n + ' ×', false, '빼기'))) : '') + row('<input id=sp-new placeholder="주요 인물 이름">', b('new', '추가')) + b('start', s.start?'돌아가기':'현재 입력으로 시작 · 무료', true) + '<p>상태는 대화별로 저장돼요. AI를 따로 부르지 않고 본편 답에 변화를 함께 받아요.</p>');
     case '달력':
         return calendar();
     case 'edit':
@@ -1241,7 +1320,7 @@ function page() {
             '명조'
         ]) + toggle('답 뒤에 내 입력 접기', 'hide', c.hide)) + b('설정', '완료', true);
     case '설정':
-        return row(b('에셋', '에셋 관리'), b('번역', '번역 설정')) + '<h3>화면</h3>' + box(toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + b('보기', '글자 · 크기') + b('전달', 'AI 전달 내용') + b('시작', '시작 설정') + b('pause', '전체 일시 정지')) + '<h3>사용할 기능</h3>' + box(Object.entries({
+        return row(b('에셋', '에셋 관리'), b('번역', '번역 설정')) + '<h3>화면</h3>' + box(themePicker()+toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + b('보기', '글자 · 크기') + b('전달', 'AI 전달 내용') + b('시작', '시작 설정') + b('pause', '전체 일시 정지')) + '<h3>사용할 기능</h3>' + box(Object.entries({
             auto: '본편에서 상태 변화 받기',
             art: '에셋',
             multi: '등록 인물 함께 표시 · 최대 3명',
@@ -1305,7 +1384,7 @@ function render() {
     document.body.classList.toggle('sp-layout', on && c.layout);
     document.body.classList.toggle('sp-live', on);
     document.body.classList.toggle('sp-fold', fold);
-    document.body.dataset.spTheme = on ? '기본' : '기존';
+    document.body.dataset.spTheme = on ? currentTheme() : '기존';
     document.body.style.setProperty('--sp-size', c.size + 'px');
     Object.assign(document.body.dataset, {
         mxMenu: c.menu,
@@ -1327,7 +1406,7 @@ function render() {
     if (!activeChat) {
         pop.hidden = true;
         bar.hidden = buttons.hidden = translator.hidden = true;
-        root.innerHTML = '<div class="sp-sky"><b>설정</b><span></span>' + b('fold', '×', false, '접기') + '</div><div class="sp-content mx-welcome"><h3>화면</h3>' + box(toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + input('본문 크기', 'c.size', c.size, 'number')) + '<h3>대화</h3>' + box(toggle('내 말 다듬기', 'cai', c.cai) + toggle('문체 · 살구빛 편지', 'literary', c.literary) + toggle('선택지 · 주사위', 'quick', c.quick) + toggle('에셋', 'art', c.art) + toggle('여러 인물 함께 표시', 'multi', c.multi)) + '<div class=mx-hello>' + con('welcome') + '<small>대화를 열면 이 자리에 인물과 장면이 표시돼요.</small></div></div>';
+        root.innerHTML = '<div class="sp-sky"><b>설정</b><span></span>' + b('fold', '×', false, '접기') + '</div><div class="sp-content mx-welcome"><h3>화면</h3>' + box(themePicker()+toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + input('본문 크기', 'c.size', c.size, 'number')) + '<h3>대화</h3>' + box(toggle('내 말 다듬기', 'cai', c.cai) + toggle('문체 · 살구빛 편지', 'literary', c.literary) + toggle('선택지 · 주사위', 'quick', c.quick) + toggle('에셋', 'art', c.art) + toggle('여러 인물 함께 표시', 'multi', c.multi)) + '<div class=mx-hello>' + con('welcome') + '<small>대화를 열면 이 자리에 인물과 장면이 표시돼요.</small></div></div>';
         return;
     }
     const isHome = tab === '인물';
@@ -2029,6 +2108,10 @@ async function act(e) {
     e.preventDefault();
     e.stopPropagation();
     const [a, k] = el.dataset.act.split(':'), i = Number(k);
+    if(a==='theme52'&&themeChoices[i]&&c.enabled){
+        c.theme=themeChoices[i];
+        config();render();decorate();return;
+    }
     if (a === 'enable') {
         if (legacy())
             return tell('확장 관리에서 예전 버전을 끄고 새로고침해 주세요.');
@@ -2052,6 +2135,10 @@ async function act(e) {
     }
     if (!active())
         return;
+    if(['readOpening','useOpening','editOpening','dropOpening'].includes(a))return openingAction(a);
+    if(!s.start&&['season','year','unname','new'].includes(a)){
+        (s.openingLocks??=[]).push(['new','unname'].includes(a)?'names':'now');
+    }
     if (panelAction(a,k,i,el)) return;
     if (tabs.includes(a) || [
             '전달',
@@ -2569,6 +2656,15 @@ async function change(e) {
         return;
     let v = check ? t.checked : t.type === 'number' ? Number(t.value) : t.value;
     if(k==='pace' && t.type==='range') v=['기존','느긋','보통','빠름'][Number(v)];
+    if(!s.start&&['now','place','weather','cash','c.unit'].includes(k)){
+        const lock=k==='c.unit'?'unit':k;
+        s.openingLocks=[...new Set([...(s.openingLocks||[]),lock])];
+        if(openingState.next)openingState={error:'직접 입력한 값을 우선해요. 필요하면 다시 읽어 주세요.'};
+    }
+    if(k==='c.rate'&&s.unit){s.unitRate=Math.max(0,v);commit();return}
+    if(k==='c.unit'&&s.unit){
+        s.unit=cut(v,8)||c.unit;s.unitRate=0;commit();return;
+    }
     if (k === 'now') {
         // 칸마다 바뀔 때마다 옮기면 연도를 치는 중간값이 기록에 쌓인다 : 손을 멈추거나 칸을 벗어나면 한 번만 옮긴다
         clearTimeout(nowTimer);
@@ -2644,6 +2740,7 @@ async function change(e) {
             current()[n] = typeof v === 'number' ? clamp(v, fields.includes(n) ? -100 : n === 'mood' ? -100 : 0, n === 'mood' ? 200 : 100) : cut(v);
             if (fields.includes(n)) {
                 current().delta[n] = 0;
+                if(!(current().reported||[]).includes(n))(current().reported??=[]).push(n);
             }
             if (n === 'prefix' || n === 'folder')
                 setTimeout(gallery, 50);

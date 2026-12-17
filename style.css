@@ -4490,3 +4490,44 @@ body #sp-root .mx11panel header{margin-bottom:8px}
 
 body #sp-root .sp-stage:not(:has(.sp-portraits > img:not([hidden]))) .sp-think{top:4px;bottom:auto;left:0;max-width:42%;max-height:3.4em;padding:4px 7px}
 body #sp-root .sp-stage:not(:has(.sp-portraits > img:not([hidden]))) .sp-fallback{transform:translateY(15px)}
+/* C테는 그대로 둔 채 MX가 켜져 있을 때만 적용하는 화면 스타일 */
+body.sp-live[data-sp-theme="세이지"]{--sp-paper:#fffef9;--sp-ink:#343c38;--sp-accent:#486b60;--sp-bg:#e1e8e1}
+body.sp-live[data-sp-theme="사탕"]{--sp-paper:#fdfaff;--sp-ink:#443656;--sp-accent:#8356aa;--sp-bg:#ede5f8}
+body.sp-live[data-sp-theme="연애"]{--sp-paper:#fff7f2;--sp-ink:#533335;--sp-accent:#ba4d4d;--sp-bg:#f8dfd5}
+body.sp-live[data-sp-theme="메신저"]{--sp-paper:#232329;--sp-ink:#f4f3f8;--sp-accent:#bac6ff;--sp-bg:#19191f}
+body.sp-live:not([data-sp-theme="기존"]) :is(#chat,#send_form){
+    --ct-text:var(--sp-ink);
+    --ct-dim:color-mix(in srgb,var(--sp-ink) 77%,var(--sp-paper));
+    --ct-field:var(--sp-bg);
+    --ct-btn:color-mix(in srgb,var(--sp-accent) 12%,var(--sp-paper));
+}
+body.sp-live[data-sp-theme="메신저"] #chat .mes .mesAvatarWrapper{display:flex!important;flex-direction:column}
+body.sp-live[data-sp-theme="메신저"] #chat .mes[is_user="true"]{flex-direction:row-reverse}
+body.sp-live[data-sp-theme="메신저"] #chat .mes[is_user="true"] .mes_block{padding:0 12px 0 0}
+body.sp-live[data-sp-theme="메신저"] #chat .sp-story:not(.sp-sms){gap:12px;display:grid}
+body.sp-live[data-sp-theme="메신저"] #chat .sp-story:not(.sp-sms)>div{justify-self:start;max-width:90%;padding:0;border:0;opacity:1}
+body.sp-live[data-sp-theme="메신저"] #chat .sp-story:not(.sp-sms)>.sp-mine{justify-self:end}
+body.sp-live[data-sp-theme="메신저"] #chat .sp-story .sp-mine>b{text-align:right}
+body.sp-live[data-sp-theme="메신저"] #chat :is(.mes_text,.sp-story:not(.sp-sms) .sp-text,.mx-output){background:#34343f;color:#f4f3f8;border-radius:5px 16px 16px;padding:10px 14px;width:fit-content;max-width:96%}
+body.sp-live[data-sp-theme="메신저"] #chat :is(.mes[is_user="true"] .mes_text,.sp-story .sp-mine .sp-text){margin-inline-start:auto;background:#50517a;border-radius:16px 5px 16px 16px;text-align:left}
+body.sp-live[data-sp-theme="메신저"] #chat :is(.mes_text,.sp-story .sp-text,.mx-output) :is(p,span,em,q,i){color:inherit}
+body.sp-live[data-sp-theme="메신저"] #sp-root .sp-sky:not(.night),body.sp-live[data-sp-theme="메신저"] #sp-root .day+.sp-home .mx-strip{color:#2c3945}
+body.sp-live[data-sp-theme="메신저"] #sp-root .mx11card,body.sp-live[data-sp-theme="메신저"] #sp-root .mx11card strong{color:#fff8ef}
+#sp-root .mx-themes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0 9px}
+#sp-root .sp-content .mx-themes button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:39px;padding:5px 2px;font-size:13px;line-height:1.3;background:var(--chip-bg);color:var(--chip-fg);border:1px solid var(--line);border-radius:10px}
+#sp-root .mx-themes button i{display:block;width:12px;height:12px;flex:none;border-radius:50%;background:var(--chip-fg)}
+#sp-root .mx-themes button:nth-child(1){--chip-bg:#f8e8ec;--chip-fg:#983957}
+#sp-root .mx-themes button:nth-child(2){--chip-bg:#e1e8e1;--chip-fg:#3b6256}
+#sp-root .mx-themes button:nth-child(3){--chip-bg:#ede5f8;--chip-fg:#754696}
+#sp-root .mx-themes button:nth-child(4){--chip-bg:#f8dfd5;--chip-fg:#a13a3a}
+#sp-root .mx-themes button:nth-child(5){--chip-bg:#232329;--chip-fg:#c8cff9}
+#sp-root .mx-themes button:nth-child(6){--chip-bg:#38383e;--chip-fg:#efefef}
+#sp-root .sp-content .mx-themes button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--chip-fg)}
+#sp-root .mx-themes button[aria-pressed=true] i:before{content:'✓';display:block;font:700 10px/12px sans-serif;color:var(--chip-bg)}
+#sp-root :is(.mx-opening,.mx-repair){background:var(--soft);padding:13px;border-radius:13px;margin:8px 0}
+#sp-root :is(.mx-opening,.mx-repair) small{display:block;margin:5px 0 8px;line-height:1.5}
+#sp-root .mx-opening .mx11pet{margin:0 0 0 8px}
+#sp-root .mx-opening .mx11line{align-items:flex-start;overflow-wrap:anywhere;white-space:normal}
+#sp-root .mx-opening .mx11line b{flex:0 0 33%}
+#sp-root .mx-repair p{margin:4px 0;color:var(--berry)}
+#sp-root .mx-repair button{background:var(--berry);color:var(--paper)}

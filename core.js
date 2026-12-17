@@ -288,7 +288,8 @@ function stateLines(s, c, recent) {
         const n = Math.round((toMin(d) - toMin(now)) / DAY);
         return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : n > 0 ? 'in ' + n + ' days' : -n + ' days ago';
     };
-    const money = c.money ? 'User money: ' + s.cash + ' ' + (c.unit === '원' ? 'KRW' : c.unit) + (c.unit !== '원' && c.rate > 0 ? ' (1 ' + c.unit + ' ≈ ' + c.rate + ' KRW)' : '') : '';
+    const unit=s.unit||c.unit, rate=s.unit?(s.unitRate||0):c.rate;
+    const money = c.money ? 'User money: ' + s.cash + ' ' + (unit === '원' ? 'KRW' : unit) + (unit !== '원' && rate > 0 ? ' (1 ' + unit + ' ≈ ' + rate + ' KRW)' : '') : '';
     const bag = c.money && s.bag.length ? 'Bag: ' + s.bag.join(', ') : '';
     const plans = c.plan ? s.events.filter(e => Math.abs(toMin(e.date) - toMin(now)) <= 3 * DAY).sort(bySchedule).slice(0, 6).map(e => e.title + ' (' + [when(e.date), e.time || partEn[e.part]].filter(Boolean).join(', ') + ')') : [];
     const route = (s.route || '').split(/→|->|,/).map(x => x.trim()).filter(Boolean);
@@ -778,6 +779,26 @@ export const stripPetal = t => typeof t === 'string' ? petalBlocks(t).reduce((a,
 const many = v => Array.isArray(v) && Array.isArray(v[0]) ? v : [v];
 // AI가 "+3"처럼 글자로 적어도 숫자로 읽는다
 const num = v => typeof v === 'number' ? v : typeof v === 'string' && /^\s*[+-]?\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN;
+// 모델이 같은 인물의 표정과 수치 정보를 분리해서 보내는 경우에도 한 번만 반영한다.
+export function personChanges(people){
+    const rows=Array.isArray(people)?people:people?.name?[people]:[];
+    const merged=new Map();
+    for(const raw of rows.slice(0,24)){
+        if(!cut(raw?.name))continue;
+        const key=raw.name.trim().toLowerCase();
+        const prev=merged.get(key)||{};
+        const x={...prev,...raw,effect:raw.effect??raw.effects??prev.effect};
+        for(const [k,aliases] of Object.entries({like:['like','affection','likeDelta','호감','호감도'],trust:['trust','trustDelta','신뢰','신뢰도'],mine:['mine','mineDelta'],faith:['faith','faithDelta'],hp:['hp','hpDelta','체력']})){
+            const candidates=[raw,raw.delta,raw.stats,raw.relations].flatMap(o=>aliases.map(a=>o?.[a]));
+            const value=candidates.map(v=>num(typeof v==='string'?v.replace('−','-').replace(/^±0$/,'0'):v?.delta??v)).find(Number.isFinite);
+            if(value!==undefined)x[k]=value;
+            else if(Number.isFinite(prev[k]))x[k]=prev[k];
+            else delete x[k];
+        }
+        merged.set(key,x);
+    }
+    return [...merged.values()];
+}
 export function apply(s, c, d, at = null, input='') {
     const arr = v => Array.isArray(v) ? v : [];
     const riskKo = { safe: '안전', risky: '모험', costly: '대가', 안전: '안전', 모험: '모험', 대가: '대가' };
@@ -864,9 +885,7 @@ export function apply(s, c, d, at = null, input='') {
     }
     const rate = v => v === '느리게' || v === '천천히' ? 0.5 : v === '빠르게' ? 1.5 : 1;
     const scale = (v,r) => Math.sign(v)*Math.round(Math.abs(clamp(v,-20,20))*rate(r));
-    for (const raw of (d.people?.name ? [d.people] : arr(d.people)).slice(0, 12)) {
-        if (!raw || typeof raw !== 'object') continue;
-        const x = {...raw, like:raw.like ?? raw.affection ?? raw.likeDelta, trust:raw.trust ?? raw.trustDelta, hp:raw.hp ?? raw.hpDelta, effect:raw.effect ?? raw.effects};
+    for (const x of personChanges(d.people).slice(0,12)) {
         if (x.effect && typeof x.effect === 'object' && !Array.isArray(x.effect)) {
             const e=x.effect;
             x.effect=[e.name ?? e.emotion,e.reason ?? e.cause,e.minutes,e.pts ?? e.mood];
@@ -879,7 +898,7 @@ export function apply(s, c, d, at = null, input='') {
         const p = n === '나' ? s.me : s.persons[s.names.indexOf(n)];
         if (!p)
             continue;
-        p.reported = ['hp', ...fields].filter(k => Number.isFinite(num(x[k])));
+        p.reported = [...new Set([...p.reported,...['hp',...fields].filter(k=>Number.isFinite(x[k]))])];
         const stage = p.stage;
         for (const k of [
                 'wear',
