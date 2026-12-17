@@ -1891,7 +1891,7 @@ function freeChunks(text, max = 1500) {
     return chunks;
 }
 
-async function convertText(text, lang) {
+async function convertText(text, lang, onPart) {
     const code = [
         'ko',
         'en',
@@ -1920,15 +1920,25 @@ async function convertText(text, lang) {
             await new Promise(ok => setTimeout(ok, 1200));
             return one(piece, false);
         };
+        // <details> · <summary> 같은 태그는 번역기에 보내지 않고 그대로 둔다. 접힌 글 안쪽도 번역된다
+        const words = async piece => {
+            let done = '';
+            for (const seg of piece.split(/(<[^>]+>)/)) {
+                const m = seg.match(/^(\s*)([\s\S]*?)(\s*)$/);
+                done += seg.startsWith('<') || !/[\p{L}\p{N}]/u.test(seg) || sameLang(seg, lang) ? seg : m[1] + await one(m[2]) + m[3];
+            }
+            return done;
+        };
         const out = [];
         for (const [piece, gap] of freeChunks(text)) {
-            out.push(/\S/.test(piece) ? await one(piece) : piece, gap);
+            out.push(await words(piece), gap);
+            onPart?.(out.join('').trim());
             if (gap)
                 await new Promise(ok => setTimeout(ok, 250));
         }
         return out.join('').trim();
     }
-    const system = 'Translate the supplied passage to ' + (langEn[lang] || lang) + '. Return only the translation. Keep paragraph breaks and <me> tags.' + (c.gloss ? ' Names and terms: ' + c.gloss : '');
+    const system = 'Translate the supplied passage to ' + (langEn[lang] || lang) + '. Return only the translation. Keep paragraph breaks, <me> tags and HTML tags such as <details> and <summary> unchanged, and translate the text inside them too, including collapsed sections.' + (c.gloss ? ' Names and terms: ' + c.gloss : '');
     if (c.engine === '다른 API 모델') {
         const list = profiles(), pf = list.find(x => x.name === c.trProfile) || list[0], svc = ctx().ConnectionManagerRequestService;
         if (!pf || !svc)
@@ -2002,6 +2012,9 @@ const storedTr = m => {
     return x && x.lang === c.outLang && x.h === hashText(parse(m.mes).body) ? x.text : '';
 };
 const autoTr = new Set();
+// 번역하는 동안 문단마다 먼저 보여 줄 글 (저장 전)
+const liveTr = new WeakMap();
+const shownTr = m => storedTr(m) || liveTr.get(m) || '';
 // 이미 그 언어로 쓴 답은 번역하지 않는다 (번역 요청 한 번 아끼기)
 function sameLang(text, lang) {
     const t = String(text).replace(/<[^>]*>|\*|["“”]/g, ''), all = (t.match(/\p{L}/gu) || []).length;
@@ -2010,19 +2023,31 @@ function sameLang(text, lang) {
     const share = re => (t.match(re) || []).length / all;
     return lang === '한국어' ? share(/[가-힣]/g) > 0.6 : lang === '日本語' ? share(/[\u3040-\u30ff]/g) > 0.2 : lang === 'English' ? share(/[a-z]/gi) > 0.9 : false;
 }
-async function translateReply(id) {
+// force : 번역 버튼으로 직접 누른 경우. 자동 번역 설정과 관계없이 같은 자리에 번역을 띄운다
+async function translateReply(id, force = false) {
     const m = ctx().chat?.[id];
-    if (!m || m.is_user || m.is_system || !c.translate || c.trWhen === '답과 함께' || !active() || !s.start)
+    if (!m || m.is_user || m.is_system || !force && (!c.translate || c.trWhen === '답과 함께') || !active() || !s.start)
         return;
     const r = parse(m.mes);
-    if (r.data.ko || storedTr(m) || !r.body.trim() || sameLang(r.body, c.outLang))
+    if (r.data.ko || storedTr(m) || !r.body.trim() || !force && sameLang(r.body, c.outLang))
         return;
     const chatAt = activeChat, job = chatAt + '/' + id + '/' + hashText(r.body);
     if (autoTr.has(job))
         return;
     autoTr.add(job);
     try {
-        const out = r.parts ? '<me>' + await convertText(r.parts[1], c.outLang) + '</me>\n' + (r.parts[2].trim() ? await convertText(r.parts[2], c.outLang) : '') : await convertText(r.body, c.outLang);
+        const show = text => {
+            if (chatAt !== idOf() || ctx().chat?.[id] !== m)
+                return;
+            liveTr.set(m, text);
+            decorate();
+        };
+        let out;
+        if (r.parts) {
+            const mine = '<me>' + await convertText(r.parts[1], c.outLang, x => show('<me>' + x + '</me>')) + '</me>\n';
+            out = mine + (r.parts[2].trim() ? await convertText(r.parts[2], c.outLang, x => show(mine + x)) : '');
+        } else
+            out = await convertText(r.body, c.outLang, show);
         if (!out?.trim() || chatAt !== idOf() || ctx().chat?.[id] !== m || parse(m.mes).body !== r.body)
             return;
         const tr = {
@@ -2047,6 +2072,8 @@ async function translateReply(id) {
         tell('자동 번역을 못 했어요. 번역 연결을 확인해 주세요.');
     } finally {
         autoTr.delete(job);
+        if (liveTr.delete(m))
+            decorate();
     }
 }
 
@@ -2057,34 +2084,16 @@ function addTranslateButton(box, raw) {
     btn.textContent = '번역';
     (box.querySelector('.sp-story') || box.querySelector('.mes_text')).after(btn);
     btn.onclick = async () => {
-        if (busy || turn && !turn.done)
+        if (busy || turn && !turn.done || btn.disabled)
             return;
-        const key = raw.mes + '|' + c.outLang + '|' + c.engine;
-        const shown = box.querySelector('.mx-output');
-        if (shown) {
-            shown.remove();
+        if (c.warnTr && paid() && !confirm('이 답변만 ' + c.outLang + ' 번역 1회 요청할까요?'))
+            return;
+        btn.disabled = true;
+        btn.textContent = '번역하는 중…';
+        await translateReply(Number(box.getAttribute('mesid')), true);
+        if (btn.isConnected) {
+            btn.disabled = false;
             btn.textContent = '번역';
-            return;
-        }
-        if (!translations.has(key) && c.warnTr && paid() && !confirm('이 답변만 ' + c.outLang + ' 번역 1회 요청할까요?'))
-            return;
-        busy = true;
-        try {
-            const out = translations.get(key) || await convertText(parse(raw.mes).body, c.outLang);
-            if (!out || !btn.isConnected)
-                return;
-            if (translations.size >= 24)
-                translations.delete(translations.keys().next().value);
-            translations.set(key, out);
-            const p = document.createElement('div');
-            p.className = 'mx-output';
-            p.textContent = out.replace(/<\/?me>/gi, '');
-            btn.before(p);
-            btn.textContent = '번역 접기';
-        } catch {
-            tell('번역 연결을 확인해 주세요.');
-        } finally {
-            busy = false;
         }
     };
 }
@@ -2998,7 +3007,7 @@ function drawSms(box, m, el, d, translated, useTr = !!translated && c.trFirst) {
 }
 
 function drawMessage(box, m, seen) {
-    const el = box.querySelector('.mes_text'), {data, parts, body} = parse(m.mes), translated = cut(data.ko || storedTr(m), 20000), split = parts, d = drawn.get(box);
+    const el = box.querySelector('.mes_text'), {data, parts, body} = parse(m.mes), translated = cut(data.ko || shownTr(m), 20000), split = parts, d = drawn.get(box);
     if (m.extra?.mx_line === 'sms' && drawSms(box, m, el, d, translated)) {
         if (c.manualTr && !translated)
             addTranslateButton(box, m);
@@ -3069,6 +3078,29 @@ function drawMessage(box, m, seen) {
                 a.textContent = useTr ? '원문' : '번역';
                 a.onclick = () => draw(!useTr);
                 panel.append(a);
+                // 따로 번역해 저장한 글은 다시 번역할 수 있다 (예전 번역이 깨졌을 때)
+                if (storedTr(m)) {
+                    const again = document.createElement('button');
+                    again.textContent = '다시 번역';
+                    again.onclick = async () => {
+                        if (busy || turn && !turn.done || again.disabled)
+                            return;
+                        if (c.warnTr && paid() && !confirm('이 답변만 ' + c.outLang + ' 번역 1회 다시 요청할까요?'))
+                            return;
+                        again.disabled = true;
+                        again.textContent = '번역하는 중…';
+                        const keep = m.extra.mx_tr;
+                        delete m.extra.mx_tr;
+                        await translateReply(Number(box.getAttribute('mesid')), true);
+                        if (!m.extra?.mx_tr)
+                            m.extra = {
+                                ...m.extra,
+                                mx_tr: keep
+                            };
+                        decorate();
+                    };
+                    panel.append(again);
+                }
             }
             if (hide) {
                 const a = document.createElement('button');
@@ -3113,7 +3145,7 @@ function decorateNow() {
             undraw(box);
             continue;
         }
-        const d = drawn.get(box), key = look + '|' + (c.hide && seen.has(id)) + '|' + (storedTr(m) ? 1 : 0) + '|' + (m.extra?.mx_line || '');
+        const d = drawn.get(box), key = look + '|' + (c.hide && seen.has(id)) + '|' + shownTr(m).length + '|' + (m.extra?.mx_line || '');
         if (d && d.mes === m.mes && d.key === key && (!d.panel || d.panel.isConnected) && (!d.hidden || d.hidden === box.previousElementSibling))
             continue;
         undraw(box);
