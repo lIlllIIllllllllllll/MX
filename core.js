@@ -9,7 +9,7 @@ import {
     skipTo,
     holiday,
     repeatsOn
-} from './time.js?v=0428';
+} from './time.js?v=0429';
 export {
     dateOf,
     toMin
@@ -649,8 +649,11 @@ export function addFoundSecret(s, v) {
     return x;
 }
 // 이어 쓰기로 상태 블록이 둘 이상 붙으면 뒤의 값이 앞을 덮는다
+// AI가 표식(PETAL)을 빠뜨리거나 다른 말(data: 등)로 적어도, 우리 항목이 든 숨은 블록이면 상태 블록으로 읽는다
+const ours = j => /"(?:minutes|jump|place|weather|people|choices|ko|event|promise|kept|cash|item|song|secret|revealed)"\s*:/.test(j);
+export const petalBlocks = t => [...String(t || '').matchAll(/<!--\s*(?:PETAL\b\s*|[a-z]{1,12}\s*:\s*)?(\{[\s\S]*?\})\s*-->/ig)].filter(x => ours(x[1]));
 export function parse(raw) {
-    const text = String(raw || ''), all = [...text.matchAll(/<!--\s*PETAL\s*([\s\S]*?)-->/ig)], m = all[0];
+    const text = String(raw || ''), all = petalBlocks(text), m = all[0];
     let data = {}, bad = false;
     for (const x of all)
         try {
@@ -667,7 +670,8 @@ export function parse(raw) {
         } catch {
             bad = true;
         }
-    const body = text.replace(/<!--\s*PETAL[\s\S]*?(?:-->|$)/ig, '').trim(), parts = body.match(/^\s*<me>([\s\S]*?)<\/me>\s*([\s\S]+)$/i);
+    // 입력 없이 쓴 답은 빈 <me></me>가 붙을 수 있어 뗀다
+    const body = all.reduce((a, x) => a.replace(x[0], ''), text).replace(/<!--\s*PETAL[\s\S]*?(?:-->|$)/ig, '').replace(/^\s*<me>\s*<\/me>\s*/i, '').trim(), parts = body.match(/^\s*<me>([\s\S]*?)<\/me>\s*([\s\S]+)$/i);
     return {
         body,
         data,
@@ -706,7 +710,7 @@ export function addEvent(s, when, part, title, at = null) {
     return x;
 }
 // 지난 답에 남은 상태 블록은 AI에 다시 보낼 필요가 없다 (번역까지 들어 있어 길다)
-export const stripPetal = t => typeof t === 'string' ? t.replace(/<!--\s*PETAL\s*\{[\s\S]*?-->/gi, '') : t;
+export const stripPetal = t => typeof t === 'string' ? petalBlocks(t).reduce((a, x) => a.replace(x[0], ''), t) : t;
 const many = v => Array.isArray(v) && Array.isArray(v[0]) ? v : [v];
 // AI가 "+3"처럼 글자로 적어도 숫자로 읽는다
 const num = v => typeof v === 'number' ? v : typeof v === 'string' && /^\s*[+-]?\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN;

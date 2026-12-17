@@ -33,8 +33,9 @@ import {
     langEn,
     stripPetal,
     logCash
-} from './core.js?v=0428';
+} from './core.js?v=0429';
 import {
+    petalBlocks,
     DAY,
     clockOf as fmt,
     parseWhen,
@@ -46,7 +47,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0428';
+} from './time.js?v=0429';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -1028,7 +1029,7 @@ function page() {
         ].map((x, i) => b('mode:' + i, x, i === s.mode))) + (s.mode ? row(...s.names.map((n, i) => b('pick:' + i, n, s.picks[s.mode].includes(i)))) : '') + '<p>모브는 점원·행인 같은 배경으로만 등장해요. 허용해도 강제하지 않아요.</p>' + ruleNames.map((n, i) => toggle(n, 'rule' + i, s.rules[i])).join('')) + row('<input id=sp-new placeholder="인물 이름">', b('new', '추가'))) + routeBox();
     case '전개':
         // 글 쓰는 방식은 여기 한곳에 모은다
-        return b('세부', '연락 · 세부') + box(toggle('CAI형 · 내 입력을 소설로 바꿔 쓰기', 'cai', c.cai) + toggle('문체 · 살구빛 편지', 'literary', c.literary) + toggle('입력을 시도로 판정', 'attempt', c.attempt)) + box('<small>프리셋에 같은 지시가 있으면 \'기존\'으로 두세요.' + (c.cai ? ' CAI형이 켜져 있어서 사칭 설정은 숨겼어요.' : '') + '</small>' + Object.entries(styleOpts).filter(([k]) => !(c.cai && k === 'imp')).map(([k, [n, ...a]]) => select(n, k, c[k], [
+        return b('세부', '연락 · 세부') + box(toggle('내 말 다듬기', 'cai', c.cai) + '<small>짧게 친 내 말을 AI가 내 캐릭터 대사 · 행동으로 다듬어 답 맨 앞에 넣어요.</small>' + toggle('문체 · 살구빛 편지', 'literary', c.literary) + toggle('입력을 시도로 판정', 'attempt', c.attempt)) + box('<small>프리셋에 같은 지시가 있으면 \'기존\'으로 두세요.' + (c.cai ? ' 내 말 다듬기가 켜져 있어서 사칭 설정은 숨겼어요.' : '') + '</small>' + Object.entries(styleOpts).filter(([k]) => !(c.cai && k === 'imp')).map(([k, [n, ...a]]) => select(n, k, c[k], [
             '기존',
             ...a
         ])).join(''));
@@ -1043,14 +1044,7 @@ function page() {
             '명조'
         ]) + toggle('답 뒤에 내 입력 접기', 'hide', c.hide)) + b('설정', '완료', true);
     case '설정':
-        return row(b('에셋', '에셋 관리'), b('번역', '번역 설정')) + '<h3>화면</h3>' + box(select('화면', 'theme', c.theme, [
-            '기존',
-            '딸기우유',
-            '세이지',
-            '사탕',
-            '연애',
-            '메신저'
-        ]) + '<small>꾸미기는 여기 하나만 고르면 돼요. 실리태번 테마는 무엇이든 상관없어요.</small>' + toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + b('보기', '글자 · 크기') + b('전달', 'AI 전달 내용') + b('시작', '시작 설정') + b('pause', '전체 일시 정지')) + '<h3>사용할 기능</h3>' + box(Object.entries({
+        return row(b('에셋', '에셋 관리'), b('번역', '번역 설정')) + '<h3>화면</h3>' + box(toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + b('보기', '글자 · 크기') + b('전달', 'AI 전달 내용') + b('시작', '시작 설정') + b('pause', '전체 일시 정지')) + '<h3>사용할 기능</h3>' + box(Object.entries({
             auto: '본편에서 상태 변화 받기',
             art: '에셋',
             multi: '등록 인물 함께 표시 · 최대 3명',
@@ -1114,7 +1108,7 @@ function render() {
     document.body.classList.toggle('sp-layout', on && c.layout);
     document.body.classList.toggle('sp-live', on);
     document.body.classList.toggle('sp-fold', fold);
-    document.body.dataset.spTheme = on ? c.theme : '기존';
+    document.body.dataset.spTheme = on ? '기본' : '기존';
     document.body.style.setProperty('--sp-size', c.size + 'px');
     Object.assign(document.body.dataset, {
         mxMenu: c.menu,
@@ -1136,14 +1130,7 @@ function render() {
     if (!activeChat) {
         pop.hidden = true;
         bar.hidden = buttons.hidden = translator.hidden = true;
-        root.innerHTML = '<div class="sp-sky"><b>설정</b><span></span>' + b('fold', '×', false, '접기') + '</div><div class="sp-content mx-welcome"><h3>화면</h3>' + box(select('테마', 'theme', c.theme, [
-            '기존',
-            '딸기우유',
-            '세이지',
-            '사탕',
-            '연애',
-            '메신저'
-        ]) + toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + input('본문 크기', 'c.size', c.size, 'number')) + '<h3>대화</h3>' + box(toggle('CAI형', 'cai', c.cai) + toggle('문체 · 살구빛 편지', 'literary', c.literary) + toggle('선택지 · 주사위', 'quick', c.quick) + toggle('에셋', 'art', c.art) + toggle('여러 인물 함께 표시', 'multi', c.multi)) + '<div class=mx-hello>' + con('welcome') + '<small>대화를 열면 이 자리에 인물과 장면이 표시돼요.</small></div></div>';
+        root.innerHTML = '<div class="sp-sky"><b>설정</b><span></span>' + b('fold', '×', false, '접기') + '</div><div class="sp-content mx-welcome"><h3>화면</h3>' + box(toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + input('본문 크기', 'c.size', c.size, 'number')) + '<h3>대화</h3>' + box(toggle('내 말 다듬기', 'cai', c.cai) + toggle('문체 · 살구빛 편지', 'literary', c.literary) + toggle('선택지 · 주사위', 'quick', c.quick) + toggle('에셋', 'art', c.art) + toggle('여러 인물 함께 표시', 'multi', c.multi)) + '<div class=mx-hello>' + con('welcome') + '<small>대화를 열면 이 자리에 인물과 장면이 표시돼요.</small></div></div>';
         return;
     }
     const isHome = tab === '인물';
@@ -1715,7 +1702,7 @@ function extraPage() {
 function moreHint() {
     // s.seen은 50개에서 멈추므로 턴 수는 따로 센다
     const turns = s.turns || 0, skip = c.freq === '두 턴마다' && turns % 2 || c.freq === '세 턴마다' && turns % 3;
-    // cai형은 새 입력이 있을 때만: 첫 답 · 이어쓰기 · 빈 전송에서는 내 인물을 지어내지 않게 한다
+    // 내 말 다듬기는 새 입력이 있을 때만: 첫 답 · 이어쓰기 · 빈 전송에서는 내 인물을 지어내지 않게 한다
     const cfg = c.cai && !typedNow ? {
         ...c,
         cai: false,
@@ -2596,10 +2583,13 @@ function drawMessage(box, m, seen) {
                 ]];
             list.forEach(([who, text], i) => {
                 const part = document.createElement('div'), mine = !!who && i === 0;
+                // 답 쪽 이름은 메시지 머리에 이미 있으니 내 몫에만 이름을 단다
                 if (who) {
-                    const n = document.createElement('b');
-                    n.textContent = who;
-                    part.append(n);
+                    if (mine) {
+                        const n = document.createElement('b');
+                        n.textContent = who;
+                        part.append(n);
+                    }
                     part.className = mine ? 'sp-mine' : 'sp-theirs';
                 }
                 // 실리태번이 원래 글에 하는 꾸밈(*행동*, 따옴표 색 등)을 그대로 쓴다. 못 쓰면 글자 그대로
@@ -2788,7 +2778,7 @@ function setup() {
         // 전 상태는 대화에 함께 저장해서 새로고침한 뒤에도 두 번 적용되지 않는다. 그 사이 직접 고친 게 있으면 건드리지 않는다.
         // 이어 쓰기는 앞부분이 이미 적용됐으니 새로 붙은 상태 블록만 더한다
         // 이어 쓰기는 직접 고친 게 있어도 앞부분을 다시 적용하지 않는다 (새로 붙은 블록만)
-        const same = s.lastId === id && s.before && s.trail[0] === '답 ' + id, blocks = [...String(m.mes).matchAll(/<!--\s*PETAL\s*([\s\S]*?)-->/ig)], cont = s.lastId === id && type === 'continue';
+        const same = s.lastId === id && s.before && s.trail[0] === '답 ' + id, blocks = petalBlocks(m.mes), cont = s.lastId === id && type === 'continue';
         if (view && !same)
             return;
         if (cont && blocks.length < 2) {
@@ -2863,7 +2853,7 @@ function setup() {
         else if (c.auto && !reply.found)
             issue(s, '답에 상태 정보가 없어서 시간과 수치를 그대로 뒀어요', Number(id));
         if (c.cai && !reply.parts && !view && ctx().chat[Number(id) - 1]?.is_user)
-            issue(s, 'CAI형인데 답 앞에 내 몫 문장이 없어서 입력을 그대로 뒀어요', Number(id));
+            issue(s, '내 말 다듬기가 켜져 있는데 답 앞에 내 몫 문장이 없어서 입력을 그대로 뒀어요', Number(id));
         let found = null;
         if (c.auto && c.secretAuto && Array.isArray(changes.secret)) {
             const v = [...changes.secret];

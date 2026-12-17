@@ -192,7 +192,7 @@
     },
     {
       "identifier": "mxModeCai",
-      "name": "모드 · CAI형",
+      "name": "모드 · 내 말 다듬기",
       "role": "system",
       "content": "<mode>\nCAI mode: the reader's turn is a private note of what {{user}} tries to do or say. Begin the reply with <me>…</me>, rewriting that note as {{user}}'s attempted words and actions in the story's voice and language. Then write how the others react, and stop before {{user}} would react again.\n</mode>",
       "system_prompt": false,
