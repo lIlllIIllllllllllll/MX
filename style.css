@@ -399,7 +399,7 @@ body.sp-layout #chat .mes[is_user="true"] .mes_text {
     font: bold 26px monospace;
 }
 
-.sp-stage:has(img:not([hidden])) .sp-fallback {
+.sp-stage:has(.sp-portraits > img:not([hidden])) .sp-fallback {
     display: none;
 }
 
@@ -3786,13 +3786,13 @@ body.sp-live:not([data-sp-theme="기존"]) #sp-root {
 }
 
 /* 사진이 없을 때는 꽃 그림만 있으니 자리를 덜 차지하게 */
-body #sp-root .sp-stage:has(.sp-fallback) {
+body #sp-root .sp-stage:not(:has(.sp-portraits > img:not([hidden]))) {
     height: 170px;
 }
 
 /* 휴대폰 : 얼굴 칸을 줄여서 아래 내용이 더 보이게 */
 @media (max-width:720px) {
-    body #sp-root .sp-stage:not(:has(.sp-fallback)) {
+    body #sp-root .sp-stage:has(.sp-portraits > img:not([hidden])) {
         height: clamp(180px,32vh,260px);
     }
 }
@@ -4017,4 +4017,141 @@ body #sp-root {
 }
 body #sp-root .sp-think {
     overflow-wrap: anywhere;
+}
+
+/* ── 0.4.24 미트볼콘 ── */
+.mx-con {
+    display: block;
+    object-fit: contain;
+    user-select: none;
+    pointer-events: none;
+}
+#sp-root .sp-fallback .mx-con {
+    width: min(120px,62%);
+    height: min(120px,80%);
+    opacity: .92;
+    animation: mxBob 3.6s ease-in-out infinite;
+}
+#sp-root .sp-pockets .mx-con.mx-cat {
+    width: 32px;
+    height: 32px;
+}
+#sp-root .mx-hello {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+#sp-root .mx-hello .mx-con {
+    flex: none;
+    width: 56px;
+    height: 56px;
+}
+#sp-root .mx-hello h3 {
+    margin: 0;
+}
+#sp-root .mx-welcome .mx-hello {
+    margin-top: 10px;
+}
+@keyframes mxBob {
+    0%, 100% { transform: translateY(0) }
+    50% { transform: translateY(-4px) }
+}
+@media (prefers-reduced-motion: reduce) {
+    #sp-root .sp-fallback .mx-con { animation: none }
+}
+
+/* ── 0.4.24 스위치 움직임 ── */
+#sp-root label input[type=checkbox],
+:is(#sp-pop,#sp-bar .mx-ooc) input[type=checkbox] {
+    transition: background-color .22s ease;
+}
+#sp-root label input[type=checkbox]:after,
+:is(#sp-pop,#sp-bar .mx-ooc) input[type=checkbox]:after {
+    transition: left .24s cubic-bezier(.34,1.45,.55,1), width .15s ease;
+}
+#sp-root label input[type=checkbox]:active:after,
+:is(#sp-pop,#sp-bar .mx-ooc) input[type=checkbox]:active:after {
+    width: 16px;
+}
+#sp-root label input[type=checkbox]:checked:active:after,
+:is(#sp-pop,#sp-bar .mx-ooc) input[type=checkbox]:checked:active:after {
+    left: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+    #sp-root label input[type=checkbox], #sp-root label input[type=checkbox]:after { transition: none }
+}
+
+/* 시간 기록 고르기 칸은 스위치가 아니라 작은 네모 */
+#sp-root .mx-times label.mx-tpick input.mx-tsel {
+    width: 16px;
+    height: 16px;
+    border-radius: 5px;
+    background: transparent;
+    border: 1.5px solid color-mix(in srgb,var(--ink) 30%,transparent)!important;
+    transition: background-color .15s, border-color .15s;
+}
+#sp-root .mx-times label.mx-tpick input.mx-tsel:checked {
+    background: var(--berry);
+    border-color: var(--berry)!important;
+}
+#sp-root .mx-times label.mx-tpick input.mx-tsel:after {
+    inset: 1px auto auto 4px;
+    left: 4px;
+    width: 4px;
+    height: 8px;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    border: solid var(--paper);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg) scale(0);
+    transition: transform .15s ease;
+}
+#sp-root .mx-times label.mx-tpick input.mx-tsel:checked:after {
+    left: 4px;
+    width: 4px;
+    transform: rotate(45deg) scale(1);
+}
+
+/* ── 0.4.24 지시 창 ── */
+body #sp-pop:not([hidden]) {
+    animation: mxPopIn .22s cubic-bezier(.2,.9,.3,1.1);
+}
+@keyframes mxPopIn {
+    from { opacity: 0; translate: 0 10px; scale: .985 }
+    to { opacity: 1; translate: 0 0; scale: 1 }
+}
+body #sp-pop .mx-fhead span, body #sp-pop .mx-fhead > div {
+    display: flex;
+}
+body #sp-pop .mx-fhead button + button {
+    margin-left: 2px;
+}
+body #sp-pop .mx-chip {
+    max-width: 100%;
+    transition: background-color .2s ease, border-color .2s ease, transform .12s ease;
+}
+body #sp-pop .mx-chip:active {
+    transform: scale(.97);
+}
+body #sp-pop .mx-chip button:not(:has(.mx-i)) {
+    display: block;
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+    transition: color .2s ease;
+}
+body #sp-pop .mx-chip.on button:not(:has(.mx-i)):before {
+    content: '● ';
+    font-size: 9px;
+    vertical-align: 1px;
+}
+@media (prefers-reduced-motion: reduce) {
+    body #sp-pop:not([hidden]) { animation: none }
+}
+
+body #sp-pop .mx-fhead label {
+    flex: 1;
 }

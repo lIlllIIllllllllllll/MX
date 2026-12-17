@@ -33,7 +33,7 @@ import {
     langEn,
     stripPetal,
     logCash
-} from './core.js?v=0423';
+} from './core.js?v=0424';
 import {
     DAY,
     clockOf as fmt,
@@ -46,7 +46,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0423';
+} from './time.js?v=0424';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -141,6 +141,7 @@ function config() {
 }
 
 function load() {
+    conPick.clear();
     clearQueue();
     translations.clear();
     undoInput = null;
@@ -269,6 +270,16 @@ function notifyMX(t) {
 }
 let welcome = false, helper = {}, editing = 0, keepForm = true;
 const face = f => '<img class="mx-cat" src="' + fileURL('mascot_' + f + '.webp') + '" alt="미트볼 고양이">';
+// 미트볼콘 : 빈 자리와 안내 화면에 무작위로 하나씩 (대화를 바꿀 때까지는 같은 그림)
+const CONS = [
+    'hi', 'heart', 'blanket', 'box', 'focus', 'gasp', 'groom', 'pray', 'proud', 'roll', 'sad', 'sulk', 'tongue', 'blank'
+].map(n => 'con/' + n + '.webp').concat(['happy', 'idle', 'party', 'sad', 'sleep', 'surprise', 'think'].map(n => 'mascot_' + n + '.webp'));
+const conPick = new Map();
+const con = (slot, cls = '') => {
+    if (!conPick.has(slot))
+        conPick.set(slot, CONS[Math.floor(Math.random() * CONS.length)]);
+    return '<img class="mx-con ' + cls + '" src="' + fileURL(conPick.get(slot)) + '" alt="" draggable="false">';
+};
 const keys = {
     now: '시간',
     cash: '잔액',
@@ -677,8 +688,8 @@ function home() {
         c.music && s.song ? '♫ ' + s.song : ''
     ].filter(Boolean).join('　 ·　 ');
     const tape = band ? '<button class=sp-tape data-act="달력"><span>' + esc((band + '　　 ✧　　 ').repeat(2)) + '</span></button>' : '';
-    let body = '<div class=sp-stage style="--glow:' + m.tone + ';--light:' + (c.moods ? Math.min(0.86, 0.16 + m.count * 0.19) : 0) + '"><div class=sp-portraits><div class=sp-fallback>✿</div>' + (c.art ? '<img id=sp-art hidden alt="" data-act="thought">' : '') + '</div>' + '<div class=sp-switch>' + b('left', '‹') + b('edit', name()) + b('right', '›') + '</div>' + (c.moods ? m.html : '') + lt + rt + (c.thought && person >= 0 && p.thought ? '<div class=sp-think>' + esc(p.thought) + '</div>' : '') + '<button id=sp-info data-act="dismiss" hidden></button></div>';
-    return tape + body + '<div class=sp-pockets>' + (c.money ? ib('wallet', 'wallet', '지갑' + (c.unit !== '원' && c.rate > 0 ? ' · 약 ' + Math.round(s.cash * c.rate).toLocaleString() + '원' : ''), s.cash.toLocaleString() + c.unit) + ib('bag', 'bag', '가방', '가방' + (s.bag.length ? ' ' + s.bag.length : '')) : '') + ib('wear', 'wear', '차림새', '차림새') + (c.assistant ? '<button type=button data-act=cat title="도우미">' + face('idle') + '</button>' : '') + '</div><div id=sp-inline>' + inline() + '</div>';
+    let body = '<div class=sp-stage style="--glow:' + m.tone + ';--light:' + (c.moods ? Math.min(0.86, 0.16 + m.count * 0.19) : 0) + '"><div class=sp-portraits><div class=sp-fallback>' + con('stage') + '</div>' + (c.art ? '<img id=sp-art hidden alt="" data-act="thought">' : '') + '</div>' + '<div class=sp-switch>' + b('left', '‹') + b('edit', name()) + b('right', '›') + '</div>' + (c.moods ? m.html : '') + lt + rt + (c.thought && person >= 0 && p.thought ? '<div class=sp-think>' + esc(p.thought) + '</div>' : '') + '<button id=sp-info data-act="dismiss" hidden></button></div>';
+    return tape + body + '<div class=sp-pockets>' + (c.money ? ib('wallet', 'wallet', '지갑' + (c.unit !== '원' && c.rate > 0 ? ' · 약 ' + Math.round(s.cash * c.rate).toLocaleString() + '원' : ''), s.cash.toLocaleString() + c.unit) + ib('bag', 'bag', '가방', '가방' + (s.bag.length ? ' ' + s.bag.length : '')) : '') + ib('wear', 'wear', '차림새', '차림새') + (c.assistant ? '<button type=button data-act=cat title="도우미">' + con('pocket', 'mx-cat') + '</button>' : '') + '</div><div id=sp-inline>' + inline() + '</div>';
 }
 
 function inline() {
@@ -998,7 +1009,7 @@ function page() {
     case '세부':
         return extraPage();
     case '시작':
-        return box('<h3>처음 만나는 장면 ˙ᵕ˙</h3><p>계절만 골라도 날짜가 정해져요. 연도는 ‹ › 로, 날짜와 시각은 아래에서 바꿔요.</p>' + row(...[
+        return box('<div class=mx-hello>' + con('start') + '<h3>처음 만나는 장면</h3></div><p>계절만 골라도 날짜가 정해져요. 연도는 ‹ › 로, 날짜와 시각은 아래에서 바꿔요.</p>' + row(...[
             '봄',
             '여름',
             '가을',
@@ -1083,14 +1094,14 @@ function controls() {
             [
                 '이 장면 동안',
                 '예) 둘이 우산 하나로 걷는 장면을 천천히',
-                b('clearScene', '장면 끝', false, '이 장면 지시와 장면 탭 설정을 처음으로')
+                b('saveNote:0', '저장', false, '이 지시를 아래에 저장해 두고 켜고 끌 수 있어요') + b('clearScene', '장면 끝', false, '이 장면 지시와 장면 탭 설정을 처음으로')
             ],
             [
                 '계속',
                 '예) 서로 반말을 쓴다',
-                ''
+                b('saveNote:1', '저장', false, '이 지시를 아래에 저장해 두고 켜고 끌 수 있어요')
             ]
-        ].map(([n, h, x], i) => '<div class="mx-field mx-f' + i + '"><div class=mx-fhead><label for=sp-note' + i + '>' + n + '</label>' + x + '</div><textarea id=sp-note' + i + ' rows=2 placeholder="' + h + '" data-note="' + i + '">' + esc(s.notes[i]) + '</textarea></div>').join('') + (shared ? '<div class=mx-shared><small>둘만 아는 일 ' + shared + '개도 같이 보내요</small>' + b('비밀', '보기') + '</div>' : '') + '<div class=mx-chips>' + c.presets.map((p, i) => '<span class="mx-chip' + (p.on ? ' on' : '') + '">' + b('presetOn:' + i, p.n, p.on, p.on ? '켜짐 · 누르면 꺼요' : '누르면 매번 같이 보내요') + ib('delPreset:' + i, 'close', '삭제') + '</span>').join('') + b('saveNote', '+ 묶음 저장', false, '지금 적은 지시를 이름 붙여 두고 켜고 끌 수 있어요') + '</div><footer><small>적으면 다음 답부터 반영돼요</small></footer>';
+        ].map(([n, h, x], i) => '<div class="mx-field mx-f' + i + '"><div class=mx-fhead><label for=sp-note' + i + '>' + n + '</label>' + x + '</div><textarea id=sp-note' + i + ' rows=2 placeholder="' + h + '" data-note="' + i + '">' + esc(s.notes[i]) + '</textarea></div>').join('') + (shared ? '<div class=mx-shared><small>둘만 아는 일 ' + shared + '개도 같이 보내요</small>' + b('비밀', '보기') + '</div>' : '') + (c.presets.length ? '<div class=mx-chips>' + c.presets.map((p, i) => '<span class="mx-chip' + (p.on ? ' on' : '') + '">' + b('presetOn:' + i, p.t || p.n, p.on, p.t) + ib('delPreset:' + i, 'close', '삭제') + '</span>').join('') + '</div>' : '') + '<footer><small>' + (c.presets.length ? '저장한 지시는 눌러서 켜면 매번 같이 보내요' : '적으면 다음 답부터 반영돼요') + '</small></footer>';
     toolrow();
     notePopup();
 }
@@ -1129,7 +1140,7 @@ function render() {
             '사탕',
             '연애',
             '메신저'
-        ]) + toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + input('본문 크기', 'c.size', c.size, 'number')) + '<h3>대화</h3>' + box(toggle('CAI형', 'cai', c.cai) + toggle('문체 · 살구빛 편지', 'literary', c.literary) + toggle('선택지 · 주사위', 'quick', c.quick) + toggle('에셋', 'art', c.art) + toggle('여러 인물 함께 표시', 'multi', c.multi)) + '<small>대화를 열면 이 자리에 인물과 장면이 표시돼요.</small></div>';
+        ]) + toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + input('본문 크기', 'c.size', c.size, 'number')) + '<h3>대화</h3>' + box(toggle('CAI형', 'cai', c.cai) + toggle('문체 · 살구빛 편지', 'literary', c.literary) + toggle('선택지 · 주사위', 'quick', c.quick) + toggle('에셋', 'art', c.art) + toggle('여러 인물 함께 표시', 'multi', c.multi)) + '<div class=mx-hello>' + con('welcome') + '<small>대화를 열면 이 자리에 인물과 장면이 표시돼요.</small></div></div>';
         return;
     }
     const isHome = tab === '인물';
@@ -2011,16 +2022,19 @@ async function act(e) {
         return;
     }
     if (a === 'saveNote') {
-        const n = window.prompt('지시 묶음 이름');
-        if (n && s.notes.join('').trim()) {
-            c.presets.push({
-                n: cut(n),
-                t: s.notes.join('\n').trim(),
-                on: false
-            });
-            config();
-            render();
-        }
+        const t = cut(String(s.notes[i] || ''), 600);
+        if (!t)
+            return tell('저장할 지시를 먼저 적어 주세요');
+        if (c.presets.some(p => p.t === t))
+            return tell('이미 저장돼 있어요');
+        c.presets.push({
+            n: '',
+            t,
+            on: false
+        });
+        config();
+        render();
+        tell('저장했어요');
         return;
     }
     if (a === 'delPreset') {
@@ -2261,6 +2275,14 @@ async function act(e) {
 
 async function change(e) {
     const t = e.target, {check, opt, val} = t.dataset, k = check || opt || val;
+    // 스위치가 미끄러지는 걸 보여 준 뒤에 다시 그린다
+    if (check && t.type === 'checkbox' && !e.mxLate) {
+        setTimeout(() => change({
+            target: t,
+            mxLate: true
+        }), 190);
+        return;
+    }
     if (!active() && !(c.enabled && !legacy() && !activeChat && [
             'theme',
             'layout',
