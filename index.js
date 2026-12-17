@@ -34,7 +34,7 @@ import {
     stripPetal,
     logCash,
     petalBlocks
-} from './core.js?v=0434';
+} from './core.js?v=0435';
 import {
     DAY,
     clockOf as fmt,
@@ -47,7 +47,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0434';
+} from './time.js?v=0435';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -3029,6 +3029,14 @@ function setup() {
     window.addEventListener('resize', notePopup);
     if ($('send_form'))
         new ResizeObserver(notePopup).observe($('send_form'));
+    // 선택지 줄 : 스크롤바 없이, 마우스 휠을 굴리면 옆으로 넘어간다
+    document.addEventListener('wheel', e => {
+        const row = e.target.closest?.('#sp-bar .sp-choices');
+        if (!row || e.ctrlKey || row.scrollWidth <= row.clientWidth + 1 || Math.abs(e.deltaX) > Math.abs(e.deltaY))
+            return;
+        e.preventDefault();
+        row.scrollLeft += e.deltaY;
+    }, { passive: false });
     document.addEventListener('keydown', e => {
         if (e.key === 'Escape' && editor && active()) {
             editor = false;

@@ -4361,3 +4361,11 @@ body.sp-live #chat .mes[is_user="true"] .mes_text :is(p,span,q,em,i) {
 body.sp-live #chat .mes[is_user="true"] .mes_text {
     margin-left: 0 !important;
 }
+
+/* 선택지 줄 : 가로 스크롤바 숨김 (휠로 넘김) */
+body #sp-bar .sp-choices {
+    scrollbar-width: none;
+}
+body #sp-bar .sp-choices::-webkit-scrollbar {
+    display: none;
+}
