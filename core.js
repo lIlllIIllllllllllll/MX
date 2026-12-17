@@ -9,7 +9,7 @@ import {
     skipTo,
     holiday,
     repeatsOn
-} from './time.js?v=0422';
+} from './time.js?v=0423';
 export {
     dateOf,
     toMin
@@ -451,7 +451,13 @@ export function issue(s, text, at = null) {
 }
 // 시간을 옮기고 기록한다. 되돌릴 때는 그 뒤에 '며칠 뒤'로 적힌 일정도 같은 만큼 옮긴다.
 export function moveTime(s, to, at = null) {
-    if (Math.abs(to - s.now) >= 180 || dateOf(to) !== dateOf(s.now))
+    // 직접 옮기기가 이어지면 기록 한 줄로 합친다
+    const last = s.times?.at(-1);
+    if (at == null && last && last.at == null && last.to === s.now) {
+        last.to = to;
+        if (last.from === to)
+            s.times.pop();
+    } else if (Math.abs(to - s.now) >= 180 || dateOf(to) !== dateOf(s.now))
         s.times = [
             ...s.times || [],
             {

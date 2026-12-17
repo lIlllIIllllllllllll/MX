@@ -33,7 +33,7 @@ import {
     langEn,
     stripPetal,
     logCash
-} from './core.js?v=0422';
+} from './core.js?v=0423';
 import {
     DAY,
     clockOf as fmt,
@@ -46,7 +46,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0422';
+} from './time.js?v=0423';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -68,7 +68,7 @@ const select = (title, k, v, options) => '<label>' + esc(title) + '<select data-
 const input = (title, k, v, type = 'text') => '<label>' + esc(title) + '<input data-val="' + k + '" type="' + type + '" value="' + esc(v) + '"></label>';
 const toggle = (title, k, on) => '<label>' + esc(title) + '<input type=checkbox data-check="' + k + '" ' + (on ? 'checked' : '') + '></label>';
 const tell = notifyMX;
-let c, s, tab = '인물', person = 0, fold = false, ooc = false, pass = false, dice = 0, more = false, editor = false, month, day, turn = null, prev = null, note = '', activeChat = '', busy = false, started = false;
+let c, s, tab = '인물', person = 0, fold = false, ooc = false, pass = false, dice = 0, more = false, editor = false, month, day, turn = null, prev = null, note = '', activeChat = '', busy = false, started = false, nowTimer = 0;
 const root = element('sp-root', 'aside'), bar = element('sp-bar'), handle = element('sp-handle'), buttons = element('sp-buttons'), gear = element('sp-pref'), translator = element('sp-tr'), pop = element('sp-pop');
 pop.hidden = true;
 const tabs = [
@@ -742,14 +742,22 @@ function dayPanel() {
     ].filter(Boolean).map(esc).join(' · ') + '</span>' + (day === now ? '' : b('today', '오늘로')) + '</header>' + '<p>' + (day === now ? '오늘 안에서 시간 옮기기' : '이 날로 이야기 넘기기') + '</p>' + row(b('move:8', '아침'), b('move:13', '낮'), b('move:18', '저녁'), b('move:22', '밤')) + (list.length ? list.map(x => eventRow(x, x.repeat || x.part)).join('') : '<small class=mx-none>일정 없음</small>') + '<div class=mx-add><input id=sp-task maxlength=60 aria-label="일정 이름" placeholder="이 날 일정이나 약속">' + b('event', '추가') + '<select id=sp-part aria-label="시간대"><option>미정</option><option>오전</option><option>오후</option><option>날짜 없음</option></select><select id=mx-repeat aria-label="반복">' + REPEATS.map(x => '<option>' + x + '</option>').join('') + '</select></div></div>';
 }
 
+// 올해가 아니면 연도를 붙여서 같은 날짜가 헷갈리지 않게 한다
+function stamp(t) {
+    const d = dateOf(t), y = d.slice(0, 4);
+    return (y === dateOf(s.now).slice(0, 4) ? '' : Number(y) + '년 ') + longDate(d) + ' ' + fmt(t);
+}
+
+const yearRow = () => '<div class=mx-year><span>연도</span>' + b('year:-1', '‹', false, '한 해 전') + '<b>' + Number(dateOf(s.now).slice(0, 4)) + '년</b>' + b('year:1', '›', false, '한 해 뒤') + '</div>';
+
 function calendar() {
     const now = dateOf(s.now), next = [...s.events].filter(x => x.date >= now).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8), shown = Number(month.slice(0, 4)) === Number(now.slice(0, 4)) ? '' : Number(month.slice(0, 4)) + '년 ';
-    return box(row(b('prev', '‹', false, '지난달'), shown + Number(month.slice(-2)) + '월', b('next', '›', false, '다음 달')) + monthGrid() + dayPanel()) + (next.length || s.promises.length ? box('<h3>다가오는 일</h3>' + next.map(x => eventRow(x, dday(x.date, s.now))).join('') + s.promises.map((x, i) => '<div class=mx-ev><em>약속</em><span>' + esc(x) + '</span>' + b('done:' + i, '끝났어요', false, '지켰거나 없던 일이 됐으면 눌러요') + '</div>').join('')) : '') + box('<h3>시간 맞추기</h3>' + row(b('advance:30', '+30분'), b('advance:180', '+3시간'), b('morning', '다음 날 아침'), b('advance:10080', '+1주')) + input('직접 이동', 'now', now + 'T' + fmt(s.now), 'datetime-local') + select('턴당 시간', 'step', c.step ? c.step + '분' : '자유', [
+    return box(row(b('prev', '‹', false, '지난달'), shown + Number(month.slice(-2)) + '월', b('next', '›', false, '다음 달')) + monthGrid() + dayPanel()) + (next.length || s.promises.length ? box('<h3>다가오는 일</h3>' + next.map(x => eventRow(x, dday(x.date, s.now))).join('') + s.promises.map((x, i) => '<div class=mx-ev><em>약속</em><span>' + esc(x) + '</span>' + b('done:' + i, '끝났어요', false, '지켰거나 없던 일이 됐으면 눌러요') + '</div>').join('')) : '') + box('<h3>시간 맞추기</h3>' + row(b('advance:30', '+30분'), b('advance:180', '+3시간'), b('morning', '다음 날 아침'), b('advance:10080', '+1주')) + yearRow() + input('직접 이동', 'now', now + 'T' + fmt(s.now), 'datetime-local') + select('턴당 시간', 'step', c.step ? c.step + '분' : '자유', [
         '자유',
         '10분',
         '30분',
         '60분'
-    ]) + (s.times.length ? '<div class=mx-times><b>시간이 넘어간 기록</b>' + s.times.map((x, i) => '<div class=mx-ev><em>' + (x.at == null ? '직접' : '#' + x.at) + '</em><span>' + longDate(dateOf(x.from)) + ' ' + fmt(x.from) + ' → ' + longDate(dateOf(x.to)) + ' ' + fmt(x.to) + '</span>' + b('undoTime:' + i, '되돌리기') + '</div>').reverse().join('') + '<small>되돌리면 그 뒤에 ‘사흘 뒤’처럼 적힌 일정도 같이 옮겨요.</small></div>' : '') + '<small>글 맨 앞에 (다음 날 아침), [사흘 뒤]처럼 적으면 그만큼 시간을 넘겨요.</small>') + box('<h3>표시와 주기</h3>' + toggle('명절 · 공휴일', 'holidays', c.holidays) + toggle('일정 알림', 'remind', c.remind) + input('생리 주기 시작', 'cycle', s.cycle, 'date') + input('간격 (일)', 'interval', s.interval, 'number') + input('기간 (일)', 'days', s.days, 'number'));
+    ]) + (s.times.length ? '<div class=mx-times><b>시간이 넘어간 기록</b>' + s.times.map((x, i) => '<div class=mx-ev><label class=mx-tpick><input type=checkbox class=mx-tsel data-t="' + i + '" aria-label="고르기"><em>' + (x.at == null ? '직접' : '#' + x.at) + '</em></label><span>' + stamp(x.from) + ' → ' + stamp(x.to) + '</span>' + b('undoTime:' + i, '되돌리기') + '</div>').reverse().join('') + row(b('timesAll', '모두 선택'), b('timesDel', '선택 지우기', false, '기록만 지우고 시간은 그대로 둬요')) + '<small>되돌리면 그 뒤에 ‘사흘 뒤’처럼 적힌 일정도 같이 옮겨요.</small></div>' : '') + '<small>글 맨 앞에 (다음 날 아침), [사흘 뒤]처럼 적으면 그만큼 시간을 넘겨요.</small>') + box('<h3>표시와 주기</h3>' + toggle('명절 · 공휴일', 'holidays', c.holidays) + toggle('일정 알림', 'remind', c.remind) + input('생리 시작한 날 (며칠)', 'cycleDay', s.cycle ? Number(s.cycle.slice(8)) : '', 'number') + input('간격 (일)', 'interval', s.interval, 'number') + input('기간 (일)', 'days', s.days, 'number'));
 }
 const stops = () => (s.route || '').split(/→|->|,/).map(x => x.trim()).filter(Boolean);
 
@@ -990,12 +998,12 @@ function page() {
     case '세부':
         return extraPage();
     case '시작':
-        return box('<h3>처음 만나는 장면 ˙ᵕ˙</h3><p>계절만 골라도 날짜가 정해져요. 연도와 시각은 아래에서 바꿀 수 있어요.</p>' + row(...[
+        return box('<h3>처음 만나는 장면 ˙ᵕ˙</h3><p>계절만 골라도 날짜가 정해져요. 연도는 ‹ › 로, 날짜와 시각은 아래에서 바꿔요.</p>' + row(...[
             '봄',
             '여름',
             '가을',
             '겨울'
-        ].map((v, i) => b('season:' + i, v, Math.floor((Number(dateOf(s.now).slice(5, 7)) % 12) / 3) === (i + 1) % 4))) + input('날짜', 'now', dateOf(s.now) + 'T' + fmt(s.now), 'datetime-local') + input('장소', 'place', s.place) + input('날씨', 'weather', s.weather) + input('시작 잔액', 'cash', s.cash, 'number') + input('화폐', 'c.unit', c.unit) + (s.names.length ? row(...s.names.map((n, i) => b('unname:' + i, n + ' ×', false, '빼기'))) : '') + row('<input id=sp-new placeholder="주요 인물 이름">', b('new', '추가')) + b('start', '이 대화에서 시작', true) + '<p>상태는 대화별로 저장돼요. AI를 따로 부르지 않고 본편 답에 변화를 함께 받아요.</p>');
+        ].map((v, i) => b('season:' + i, v, Math.floor((Number(dateOf(s.now).slice(5, 7)) % 12) / 3) === (i + 1) % 4))) + yearRow() + input('날짜', 'now', dateOf(s.now) + 'T' + fmt(s.now), 'datetime-local') + input('장소', 'place', s.place) + input('날씨', 'weather', s.weather) + input('시작 잔액', 'cash', s.cash, 'number') + input('화폐', 'c.unit', c.unit) + (s.names.length ? row(...s.names.map((n, i) => b('unname:' + i, n + ' ×', false, '빼기'))) : '') + row('<input id=sp-new placeholder="주요 인물 이름">', b('new', '추가')) + b('start', '이 대화에서 시작', true) + '<p>상태는 대화별로 저장돼요. AI를 따로 부르지 않고 본편 답에 변화를 함께 받아요.</p>');
     case '달력':
         return calendar();
     case 'edit':
@@ -1005,7 +1013,7 @@ function page() {
             '자유',
             '지정만',
             '등장 금지'
-        ].map((x, i) => b('mode:' + i, x, i === s.mode))) + (s.mode ? row(...s.names.map((n, i) => b('pick:' + i, n, s.picks[s.mode].includes(i)))) : '') + '<p>모브는 점원·행인 같은 배경으로만 등장해요. 허용해도 강제하지 않아요.</p>' + ruleNames.map((n, i) => toggle(n, 'rule' + i, s.rules[i])).join('')) + row('<input id=sp-new placeholder="인물 이름">', b('new', '추가'))) + routeBox() + box(row(b('note', '지시 적기', editor), b('clearScene', '이 장면 지시 종료')));
+        ].map((x, i) => b('mode:' + i, x, i === s.mode))) + (s.mode ? row(...s.names.map((n, i) => b('pick:' + i, n, s.picks[s.mode].includes(i)))) : '') + '<p>모브는 점원·행인 같은 배경으로만 등장해요. 허용해도 강제하지 않아요.</p>' + ruleNames.map((n, i) => toggle(n, 'rule' + i, s.rules[i])).join('')) + row('<input id=sp-new placeholder="인물 이름">', b('new', '추가'))) + routeBox();
     case '전개':
         // 글 쓰는 방식은 여기 한곳에 모은다
         return b('세부', '연락 · 세부') + box(toggle('CAI형 · 내 입력을 소설로 바꿔 쓰기', 'cai', c.cai) + toggle('문체 · 살구빛 편지', 'literary', c.literary) + toggle('입력을 시도로 판정', 'attempt', c.attempt)) + box('<small>프리셋에 같은 지시가 있으면 \'기존\'으로 두세요.' + (c.cai ? ' CAI형이 켜져 있어서 사칭 설정은 숨겼어요.' : '') + '</small>' + Object.entries(styleOpts).filter(([k]) => !(c.cai && k === 'imp')).map(([k, [n, ...a]]) => select(n, k, c[k], [
@@ -1071,16 +1079,18 @@ function controls() {
     bar.innerHTML = ooc ? '<div class=mx-ooc><b>OOC</b><span>이야기는 멈춰 있어요</span>' + toggle('상태 전달', 'pass', pass) + b('ooc', '끝내기') + '</div>' : choices;
     const shared = s.secrets.filter(x => x.kind === '둘만' && !x.open).length;
     if (editor)
-        pop.innerHTML = '<header>' + icon('note') + '<b>지시</b>' + b('ooc', ooc ? 'OOC 끝내기' : 'OOC로 말하기', ooc) + ib('note', 'close', '닫기') + '</header>' + [
+        pop.innerHTML = '<header>' + icon('note') + '<b>지시</b>' + b('ooc', ooc ? 'OOC 끝내기' : 'OOC', ooc, 'OOC로 말하기') + ib('note', 'close', '닫기') + '</header>' + [
             [
                 '이 장면 동안',
-                '예) 둘이 우산 하나로 걷는 장면을 천천히'
+                '예) 둘이 우산 하나로 걷는 장면을 천천히',
+                b('clearScene', '장면 끝', false, '이 장면 지시와 장면 탭 설정을 처음으로')
             ],
             [
                 '계속',
-                '예) 서로 반말을 쓴다'
+                '예) 서로 반말을 쓴다',
+                ''
             ]
-        ].map(([n, h], i) => '<div class=mx-field><label for=sp-note' + i + '>' + n + '</label><textarea id=sp-note' + i + ' rows=2 placeholder="' + h + '" data-note="' + i + '">' + esc(s.notes[i]) + '</textarea></div>').join('') + (shared ? '<div class=mx-sets><small>둘만 아는 일 ' + shared + '개도 ‘계속’ 지시와 함께 보내요</small>' + b('비밀', '보기') + '</div>' : '') + (c.presets.length ? '<div class=mx-sets>' + c.presets.map((p, i) => row(toggle(p.n, 'preset' + i, p.on), b('recall:' + i, '불러오기'), ib('delPreset:' + i, 'close', '삭제'))).join('') + '</div>' : '') + '<footer><small>적는 즉시 저장되고 다음 답부터 반영돼요.</small>' + b('saveNote', '묶음으로 저장') + '</footer>';
+        ].map(([n, h, x], i) => '<div class="mx-field mx-f' + i + '"><div class=mx-fhead><label for=sp-note' + i + '>' + n + '</label>' + x + '</div><textarea id=sp-note' + i + ' rows=2 placeholder="' + h + '" data-note="' + i + '">' + esc(s.notes[i]) + '</textarea></div>').join('') + (shared ? '<div class=mx-shared><small>둘만 아는 일 ' + shared + '개도 같이 보내요</small>' + b('비밀', '보기') + '</div>' : '') + '<div class=mx-chips>' + c.presets.map((p, i) => '<span class="mx-chip' + (p.on ? ' on' : '') + '">' + b('presetOn:' + i, p.n, p.on, p.on ? '켜짐 · 누르면 꺼요' : '누르면 매번 같이 보내요') + ib('delPreset:' + i, 'close', '삭제') + '</span>').join('') + b('saveNote', '+ 묶음 저장', false, '지금 적은 지시를 이름 붙여 두고 켜고 끌 수 있어요') + '</div><footer><small>적으면 다음 답부터 반영돼요</small></footer>';
     toolrow();
     notePopup();
 }
@@ -1994,6 +2004,12 @@ async function act(e) {
         roll();
         return;
     }
+    if (a === 'presetOn') {
+        c.presets[i].on = !c.presets[i].on;
+        config();
+        render();
+        return;
+    }
     if (a === 'saveNote') {
         const n = window.prompt('지시 묶음 이름');
         if (n && s.notes.join('').trim()) {
@@ -2043,6 +2059,28 @@ async function act(e) {
     }
     if (a === 'advance')
         return dateChange(s.now + i);
+    if (a === 'year') {
+        const d = dateOf(s.now), y = Number(d.slice(0, 4)) + i;
+        let to = String(y).padStart(4, '0') + d.slice(4);
+        if (dateOf(toMin(to)) !== to)
+            to = to.slice(0, 8) + '28';
+        return dateChange(toMin(to) + (s.now - toMin(d)));
+    }
+    if (a === 'timesAll') {
+        const xs = [...root.querySelectorAll('.mx-tsel')], all = xs.every(x => x.checked);
+        xs.forEach(x => x.checked = !all);
+        return;
+    }
+    if (a === 'timesDel') {
+        const pick = new Set([...root.querySelectorAll('.mx-tsel:checked')].map(x => Number(x.dataset.t)));
+        if (!pick.size)
+            return tell('지울 기록을 골라 주세요');
+        remember('기록 지우기');
+        s.times = s.times.filter((_, j) => !pick.has(j));
+        tell('기록 ' + pick.size + '개를 지웠어요');
+        commit();
+        return;
+    }
     if (a === 'morning')
         return dateChange(toMin(dateOf(s.now)) + DAY + 8 * 60);
     if (a === 'today') {
@@ -2108,6 +2146,8 @@ async function act(e) {
             list.push(i);
     }
     if (a === 'clearScene') {
+        remember('장면 끝');
+        tell('이 장면 지시를 비웠어요');
         s.line = '';
         s.notes[0] = '';
         s.mode = 0;
@@ -2299,8 +2339,39 @@ async function change(e) {
         return;
     let v = check ? t.checked : t.type === 'number' ? Number(t.value) : t.value;
     if (k === 'now') {
-        if (v)
-            dateChange(Date.parse(v + 'Z') / 60000);
+        // 칸마다 바뀔 때마다 옮기면 연도를 치는 중간값이 기록에 쌓인다 : 손을 멈추거나 칸을 벗어나면 한 번만 옮긴다
+        clearTimeout(nowTimer);
+        const go = () => {
+            clearTimeout(nowTimer);
+            t.onblur = null;
+            const m = Date.parse(t.value + 'Z') / 60000;
+            if (t.value && m !== s.now)
+                dateChange(m);
+        };
+        t.onblur = go;
+        nowTimer = setTimeout(go, 1500);
+        return;
+    }
+    if (k === 'cycleDay') {
+        const n = Math.round(v);
+        remember(k);
+        if (!(n >= 1 && n <= 31))
+            s.cycle = '';
+        else {
+            // 이번 달 그날이 아직 안 왔으면 지난달 그날로 잡는다
+            const d = dateOf(s.now);
+            let ym = d.slice(0, 7), at = ym + '-' + String(n).padStart(2, '0');
+            if (at > d) {
+                const dt = new Date(ym + '-01T00:00Z');
+                dt.setUTCMonth(dt.getUTCMonth() - 1);
+                ym = dt.toISOString().slice(0, 7);
+                at = ym + '-' + String(n).padStart(2, '0');
+            }
+            while (dateOf(toMin(at)) !== at)
+                at = at.slice(0, 8) + String(Number(at.slice(8)) - 1).padStart(2, '0');
+            s.cycle = at;
+        }
+        commit();
         return;
     }
     if (k === 'pass') {

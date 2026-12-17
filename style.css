@@ -3796,3 +3796,225 @@ body #sp-root .sp-stage:has(.sp-fallback) {
         height: clamp(180px,32vh,260px);
     }
 }
+
+/* ── 0.4.23 지시 창 ── */
+body #sp-pop {
+    padding: 0;
+    border: 1px solid color-mix(in srgb,var(--berry) 22%,transparent);
+    border-radius: 18px;
+    background: var(--paper);
+    box-shadow: 0 14px 40px #2a14201f, 0 2px 6px #2a142014;
+    overflow: auto;
+}
+body #sp-pop header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0;
+    padding: 12px 12px 10px 16px;
+    background: linear-gradient(180deg,color-mix(in srgb,var(--berry) 9%,var(--paper)),var(--paper));
+    border-bottom: 1px solid var(--hair);
+}
+body #sp-pop header b {
+    font-size: 15px;
+    letter-spacing: -.02em;
+}
+body #sp-pop header button:not(:has(.mx-i)) {
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: transparent;
+    font-size: 12px;
+    color: var(--dim);
+}
+body #sp-pop header button.active {
+    background: var(--berry);
+    border-color: var(--berry);
+    color: var(--paper);
+}
+body #sp-pop .mx-field {
+    margin: 12px 14px 0;
+    padding: 9px 12px 6px;
+    border-radius: 14px;
+    background: var(--fill);
+    border: 1px solid transparent;
+    transition: border-color .15s, background .15s;
+}
+body #sp-pop .mx-field:focus-within {
+    border-color: color-mix(in srgb,var(--berry) 45%,transparent);
+    background: color-mix(in srgb,var(--berry) 4%,var(--paper));
+}
+body #sp-pop .mx-fhead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 22px;
+}
+body #sp-pop .mx-fhead label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--berry);
+}
+body #sp-pop .mx-fhead label:before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+body #sp-pop .mx-f1 .mx-fhead label {
+    color: var(--dim);
+}
+body #sp-pop .mx-fhead button {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: transparent;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--dim);
+}
+body #sp-pop .mx-fhead button:hover {
+    color: var(--berry);
+}
+body #sp-pop .mx-field textarea {
+    width: 100%;
+    min-height: 44px;
+    padding: 4px 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+    resize: none;
+    field-sizing: content;
+    max-height: 30dvh;
+    color: var(--ink);
+}
+body #sp-pop .mx-shared {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 16px 0;
+}
+body #sp-pop .mx-shared small {
+    flex: 1;
+    font-size: 12px;
+    color: var(--dim);
+}
+body #sp-pop .mx-shared button {
+    padding: 3px 9px;
+    font-size: 11px;
+}
+body #sp-pop .mx-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 12px 14px 0;
+}
+body #sp-pop .mx-chip {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--paper);
+    overflow: hidden;
+}
+body #sp-pop .mx-chip.on {
+    border-color: var(--berry);
+    background: color-mix(in srgb,var(--berry) 12%,var(--paper));
+}
+body #sp-pop .mx-chip button {
+    padding: 5px 4px 5px 11px;
+    border-radius: 0;
+    background: transparent;
+    font-size: 12px;
+    font-weight: 550;
+    color: var(--ink);
+}
+body #sp-pop .mx-chip.on button {
+    color: var(--berry);
+}
+body #sp-pop .mx-chip button:has(.mx-i) {
+    width: 24px;
+    height: 26px;
+    padding: 0 6px 0 2px;
+    opacity: .55;
+}
+body #sp-pop .mx-chips>button {
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px dashed color-mix(in srgb,var(--berry) 45%,transparent);
+    background: transparent;
+    font-size: 12px;
+    color: var(--berry);
+}
+body #sp-pop footer {
+    padding: 10px 16px 12px;
+}
+body #sp-pop footer small {
+    font-size: 11px;
+}
+
+/* ── 0.4.23 시간 기록 · 연도 ── */
+#sp-root .mx-year {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 0 2px;
+}
+#sp-root .mx-year span {
+    flex: 1;
+    font-size: 12px;
+    color: color-mix(in srgb,var(--ink) 70%,var(--paper));
+}
+#sp-root .mx-year b {
+    min-width: 64px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+#sp-root .mx-year button {
+    width: 30px;
+    height: 28px;
+    padding: 0;
+}
+#sp-root .mx-times .mx-tpick {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+    cursor: pointer;
+}
+#sp-root .mx-times .mx-tsel {
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    accent-color: var(--berry);
+}
+
+/* ── 0.4.23 입력창 위 줄 : 가로 스크롤 없이 줄바꿈 ── */
+body #sp-bar .sp-choices {
+    flex-wrap: wrap;
+    overflow: visible;
+}
+body #sp-bar .sp-choices button {
+    white-space: normal;
+    flex: 0 1 auto;
+    max-width: 100%;
+    text-align: left;
+}
+body #sp-bar .sp-choices button:first-child {
+    position: static;
+}
+body #sp-bar {
+    overflow-x: hidden;
+}
+body #sp-root {
+    overflow-x: hidden;
+}
+body #sp-root .sp-think {
+    overflow-wrap: anywhere;
+}
