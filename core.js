@@ -9,7 +9,7 @@ import {
     skipTo,
     holiday,
     repeatsOn
-} from './time.js?v=0435';
+} from './time.js?v=0500';
 export {
     dateOf,
     toMin
@@ -38,6 +38,7 @@ export const defaults = {
     manualTr: false,
     trFirst: true,
     gloss: '',
+    independentPhone: true,
     phone: false,
     contact: '가끔',
     smsLang: '기존',
@@ -374,13 +375,17 @@ export function prompt(s, c, ooc, pass, dice, recent) {
     out.push(...secretLines(s));
     const schema = [];
     if (c.auto) {
+        const required = [...c.stats ? ['hp'] : [], ...c.relations ? fields : []];
+        if (required.length) out.push('PETAL: for each present non-user character include people with exact name and ALL numeric deltas ' + required.join(',') + ' every turn (0 when unchanged, never totals). Give why for any change.');
+        if (c.moods) out.push('For a new emotional reaction include effect:[Korean emotion,Korean cause,positive duration in minutes,signed mood delta]. A face label alone is insufficient. Do not repeat ongoing effects.');
+        out.push('Use Korean for weather and place (transliterate proper names), clothing and body even if the story is in another language.');
         schema.push('minutes:elapsed in this reply (not plans/flashbacks)' + (c.step ? '' : ' or jump:[days later,"HH:MM"] if the scene skips ahead') + ',place,weather (both in Korean)');
         if (c.plan)
             schema.push('event:[day as said (tomorrow, in 3 days, next Fri, 12-25…),AM/PM/any,Korean title] for any plan, even vague (several: [[…],[…]]),promise:Korean pledge with no day,kept:[listed promises just kept or dropped]');
         if (c.money)
             schema.push('cash:signed change,item:[Korean name,qty change] (several: [[…],[…]])');
         if (c.music)
-            schema.push('song:title if fitting');
+            schema.push('song:real song title and artist matching scene when no song yet or scene changes');
         schema.push('people:[{name ("user" = user character),wear,body:condition if changed' + (c.art ? ',feel:English expression label' : '') + (c.thought ? ',thought:occasional short Korean private thought, present non-user characters only' : '') + (c.stats ? ',hp' + (c.extra.length ? ',ex:{' + c.extra.map(x => '"' + x.n + '"').join(',') + '}' : '') : '') + (c.relations ? ',like,trust (toward user),mine,faith (user toward them) as small changes,why:short Korean reason,stage:Korean relationship word' : '') + (c.moods ? ',effect:[Korean emotion,Korean cause,minutes,mood -20..20] for a feeling this reply causes' : '') + '}]; numbers are signed changes');
     }
     if (c.auto && c.secretAuto)
@@ -392,7 +397,7 @@ export function prompt(s, c, ooc, pass, dice, recent) {
     if (c.translate && c.trWhen === '답과 함께')
         schema.push('ko:' + (langEn[c.outLang] || c.outLang) + ' story');
     if (schema.length)
-        out.push('End with one hidden <!--PETAL {valid JSON}-->, changed keys only, no recap: ' + schema.join('; '));
+        out.push('End with one hidden <!--PETAL {valid JSON}-->, no recap. Include required fields even when zero; omit only unchanged optional fields: ' + schema.join('; '));
     return out.filter(Boolean).join('\n');
 }
 // 비밀 : 내용은 본편에 보내되 누가 아는지, 어디까지 티 내는지, 추궁받으면 어떻게 하는지를 함께 적는다
@@ -723,6 +728,7 @@ export function apply(s, c, d, at = null) {
     ]);
     if (!c.auto)
         return;
+    const previousPlace = s.place;
     let next = s.now + Math.floor(c.step || clamp(d.minutes, 0, 525600));
     if (!c.step && Array.isArray(d.jump)) {
         const to = skipTo(s.now, d.jump[0], d.jump[1]);
@@ -739,6 +745,8 @@ export function apply(s, c, d, at = null) {
         ])
         if (cut(d[k]) && (k !== 'song' || c.music))
             s[k] = cut(d[k]);
+    if (s.place && previousPlace && previousPlace !== s.place)
+        s.recentPlaces = [...(s.recentPlaces || []), previousPlace].slice(-5);
     if (c.money) {
         const spent = Math.round(clamp(d.cash, -100000000, 100000000));
         if (spent)
@@ -782,11 +790,19 @@ export function apply(s, c, d, at = null) {
             ...s.persons
         ]) {
         p.delta = {};
+        p.reported = [];
         p.thought = '';
         p.effects = p.effects.filter(x => x.until > s.now);
     }
     const rate = v => v === '느리게' || v === '천천히' ? 0.5 : v === '빠르게' ? 1.5 : 1;
-    for (const x of arr(d.people).slice(0, 12)) {
+    const scale = (v,r) => Math.sign(v)*Math.round(Math.abs(clamp(v,-20,20))*rate(r));
+    for (const raw of (d.people?.name ? [d.people] : arr(d.people)).slice(0, 12)) {
+        if (!raw || typeof raw !== 'object') continue;
+        const x = {...raw, like:raw.like ?? raw.affection ?? raw.likeDelta, trust:raw.trust ?? raw.trustDelta, hp:raw.hp ?? raw.hpDelta, effect:raw.effect ?? raw.effects};
+        if (x.effect && typeof x.effect === 'object' && !Array.isArray(x.effect)) {
+            const e=x.effect;
+            x.effect=[e.name ?? e.emotion,e.reason ?? e.cause,e.minutes,e.pts ?? e.mood];
+        }
         if (!x || !cut(String(x.name ?? '')))
             continue;
         const n = isUser(x.name) ? '나' : sameName(s, x.name);
@@ -795,6 +811,7 @@ export function apply(s, c, d, at = null) {
         const p = n === '나' ? s.me : s.persons[s.names.indexOf(n)];
         if (!p)
             continue;
+        p.reported = ['hp', ...fields].filter(k => Number.isFinite(num(x[k])));
         const stage = p.stage;
         for (const k of [
                 'wear',
@@ -804,7 +821,7 @@ export function apply(s, c, d, at = null) {
                 'stage'
             ])
             if (cut(x[k]) && !(k === 'thought' && n === '나') && (k !== 'stage' || c.relations) && (k !== 'thought' || c.thought))
-                p[k] = cut(x[k]);
+                p[k] = cut(x[k], ['wear','body'].includes(k)?180:60);
         // 사귀기 시작하면 기념일을 그날로 잡는다
         if (n !== '나' && p.stage !== stage && !p.since && /연인|사귀|커플|부부|결혼|약혼|lover|dating|couple|married/i.test(p.stage))
             p.since = dateOf(s.now);
@@ -814,7 +831,7 @@ export function apply(s, c, d, at = null) {
             ])
             if (Number.isFinite(num(x[k])) && num(x[k])) {
                 const old = p[k];
-                p[k] = clamp(old + Math.round(clamp(num(x[k]), -20, 20) * rate(fields.includes(k) ? c.difficulty : c.speed)), fields.includes(k) ? -100 : 0, 100);
+                p[k] = clamp(old + scale(num(x[k]),fields.includes(k) ? c.difficulty : c.speed), fields.includes(k) ? -100 : 0, 100);
                 p.delta[k] = p[k] - old;
                 p.why[k] = cut(x.why) || '이유 미제공';
             }
@@ -826,8 +843,8 @@ export function apply(s, c, d, at = null) {
                 }
         // 기분을 effect 대신 mood로 적어 오면: 20 이하는 변화량, 그보다 크면 지금 기분 값으로 본다
         const md = num(x.mood);
-        if (c.moods && Number.isFinite(md) && md) {
-            const old = moodOf(p, s.now), step = Math.abs(md) <= 20 ? Math.round(md * rate(c.speed)) : clamp(clamp(md, 0, 100) - old, -20, 20);
+        if (c.moods && Number.isFinite(md) && md && !arr(x.effect).length) {
+            const old = moodOf(p, s.now), step = Math.abs(md) <= 20 ? scale(md,c.speed) : clamp(clamp(md, 0, 100) - old, -20, 20);
             p.mood = clamp((Number(p.mood) || 0) + step, -100, 200);
             p.delta.mood = (p.delta.mood || 0) + moodOf(p, s.now) - old;
         }
@@ -838,12 +855,12 @@ export function apply(s, c, d, at = null) {
                     continue;
                 const old = moodOf(p, s.now);
                 p.effects = [
-                    ...p.effects.filter(e => e.name !== cut(name, 12)),
+                    ...p.effects.filter(e => e.name !== cut(name, 12) || e.reason !== cut(String(reason ?? ''))),
                     {
                         name: cut(name, 12),
                         reason: cut(String(reason ?? '')),
                         until: s.now + clamp(length || 90, 1, 10080),
-                        pts: Math.round(clamp(pts, -20, 20) * rate(c.speed))
+                        pts: scale(Number(pts)||0,c.speed)
                     }
                 ].slice(-12);
                 p.delta.mood = (p.delta.mood || 0) + moodOf(p, s.now) - old;

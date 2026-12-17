@@ -4369,3 +4369,104 @@ body #sp-bar .sp-choices {
 body #sp-bar .sp-choices::-webkit-scrollbar {
     display: none;
 }
+/* 0.5 · 채팅과 독립된 인물 서랍 */
+body.sp-live #nonQRFormItems #sp-buttons:has([data-act=phone11]){display:flex!important;width:64px!important;flex:0 0 64px!important;margin:0 -33px 0 0!important;align-items:center}
+body.sp-live #nonQRFormItems #sp-buttons>[data-act=phone11]{order:-1;font-size:19px!important;left:0!important}
+body.sp-live #sp-bar .sp-choices{padding:3px 7px 2px;gap:4px;letter-spacing:-.03em}
+body.sp-live #sp-bar .sp-choices button{padding:5px 8px;line-height:1.25;letter-spacing:-.035em}
+body.sp-live #sp-bar .sp-choices em{margin-right:4px}
+body.sp-live #send_textarea{letter-spacing:-.025em}
+body.sp-live #sp-bar+ #send_form{margin-top:0!important;padding-top:0!important}
+body.sp-live #sp-bar{margin-bottom:0!important;padding-bottom:0!important}
+body #sp-root .sp-sky{flex-wrap:wrap;height:auto;gap:1px 5px}
+body #sp-root .sp-sky button[data-act=route]{width:100%;padding:0 6px;text-align:left;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body #sp-root .sp-sky [data-act=fold]{margin-left:auto}
+body #sp-root .sp-sky span{max-width:33%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+body #sp-root .sp-home .mx-strip{display:block;overflow:auto;scrollbar-width:none;padding:0;min-height:27px;white-space:nowrap}
+body #sp-root .mx-strip span{display:inline-flex;min-width:100%;animation:none;justify-content:space-around;gap:6px}
+body #sp-root .mx-strip button{padding:4px 6px;white-space:nowrap;background:transparent;border:0;color:inherit;font-size:12px;min-height:26px}
+body #sp-root .sp-stage .sp-think,body #sp-root .sp-stage .sp-think.mx-again{animation:none!important;opacity:1!important;transform:none!important;pointer-events:none;max-width:46%;font-size:12px}
+body #sp-root .sp-stage .sp-rel button,body #sp-root .sp-stage .sp-switch,body #sp-root .sp-stage .sp-gauges{background:#fff7f1ae;backdrop-filter:blur(5px);border-radius:9px;color:#493644;padding:3px 5px;gap:4px;text-shadow:none}
+body #sp-root .sp-stage .sp-gauges small{display:block;font-size:11px;color:#493644}
+body #sp-root .sp-stage .sp-gauges button{color:#493644;font-size:11px}
+body #sp-root .sp-stage .sp-mood.mx-moods{gap:3px}
+body #sp-root .sp-stage .mx-lead,body #sp-root .sp-stage .mx-folded{background:linear-gradient(#5280e1,#203ebe);color:white;writing-mode:vertical-rl;letter-spacing:1px;height:auto;max-height:116px;overflow:hidden;border:1px solid white;box-shadow:0 2px 3px #22376e70;padding:6px 5px;border-radius:7px;font-size:13px;font-weight:750}
+body #sp-root .sp-stage .mx-folded{background:linear-gradient(#c6e760,#5bad31);width:9px;min-width:0;height:32px;padding:0}
+body #sp-root .sp-stage .mx-ml .mx-card{width:min(204px,54vw);padding:0;border-radius:6px;overflow:hidden;color:#173b70}
+body #sp-root .sp-stage .mx-ml .mx-card>span{width:100%;display:block;padding:0 10px 8px}
+body #sp-root .mx-ml .mx-card b{display:block;background:linear-gradient(#477bea,#183ec7);color:white;padding:5px 10px;margin:0 -10px 7px}
+body #sp-root .mx-ml .mx-card :is(em,small,u){display:block;margin:4px 0;font-size:13px;color:#153873}
+body #sp-root .mx-ml .mx-card em{color:#1685d5}
+#sp-root .mx11panel{padding:9px 0 12px;position:relative;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+#sp-root .mx11panel header,#mx11phone header,#mx11phone footer{display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-bottom:7px}
+#sp-root .mx11panel button{font-size:13px;margin:2px;padding:5px 7px}
+#sp-root .mx11card,#sp-root .mx11track{position:relative;background:radial-gradient(circle at 97% 128%,#ffdfbd4a 0 34%,transparent 34.5% 41%,#ffdfbd25 42% 56%,transparent 57%),linear-gradient(120deg,#793753,#be6985);color:#fff8ef;border-radius:13px;padding:12px 16px}
+#sp-root .mx11card strong,#sp-root .mx11track strong,#sp-root .mx11pair strong{display:block;font-size:22px;margin:3px 0}
+#sp-root .sky11{background:linear-gradient(120deg,#496d85,#83a6ac)}
+#sp-root .sky11 strong,#sp-root .mx11track strong{font-size:16px}
+#sp-root .mx11receipt{padding:7px 12px;margin:0 7px 8px;background:#fff6e8;color:#5b4044;border-bottom:3px dotted #dec6b8}
+#sp-root .mx11line{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed #a368772f}
+#sp-root .mx11line span{text-align:right}
+#sp-root .mx11grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;clear:both}
+#sp-root .mx11grid button{min-width:0;background:linear-gradient(#fffaf5,#f3e4df);color:#604654;border:1px solid #e8d5d6;white-space:normal;overflow-wrap:anywhere;padding:6px 3px}
+#sp-root .mx11grid strong{display:block;font-size:23px}
+#sp-root .mx11grid button.active{border:2px solid #b14a72}
+#sp-root .mx11split{display:grid;grid-template-columns:37% 1fr;align-items:center;gap:10px;margin-bottom:9px}
+#sp-root .mx11split svg{width:100%;height:145px;display:block}
+#sp-root .mx11split button{display:block;white-space:normal;text-align:left;max-width:96%}
+#sp-root .mx11body{border-radius:12px;background:repeating-linear-gradient(0deg,#edf7f5 0 15px,#d7e9e5 16px)}
+#sp-root .mx11coat{background:linear-gradient(150deg,#f6e5de,#e5d1d7);border-radius:55px 55px 12px 12px}
+#sp-root .mx11meter{height:7px;border-radius:10px;overflow:hidden;background:#ebdfe1;margin:6px 0}
+#sp-root .mx11meter div{height:100%;border-radius:10px}
+#sp-root .mx11pair{text-align:center;background:linear-gradient(90deg,#e4eef4,#fff6f7,#f8e1d8);color:#9d3e67;padding:10px;border-radius:12px}
+#sp-root .mx11pair strong{font-size:16px}
+#sp-root .mx11route{display:grid;justify-items:center;background:repeating-linear-gradient(45deg,#e6f0eb 0 22px,#f5f5ec 23px 27px);padding:12px;border-radius:10px;color:#456960}
+#sp-root .mx11route span{background:#fffaf2;border-radius:10px;padding:5px 9px}
+#sp-root .mx11track{display:flex;align-items:center;gap:12px;background:linear-gradient(130deg,#344566,#7c647c)}
+#sp-root .mx11track i{display:block;flex:0 0 78px;height:78px;border-radius:50%;background:radial-gradient(circle,#ffe6cf 3%,#c57183 4% 27%,transparent 28%),repeating-radial-gradient(#232332 0 2px,#424154 3px 4px)}
+#sp-root .mx11pet{display:block;position:relative;float:right;width:43px;height:43px;object-fit:contain;pointer-events:none;margin:-16px 6px -7px 0;z-index:2}
+#sp-root .mx-sec .mx11pet{margin:0 8px -12px 0}
+body #sp-root .sp-content:not(.sp-home) .mx-sec-v:not(.show){background:linear-gradient(153deg,transparent 49%,#d8abb4 50%,transparent 51%) left top/50% 90% no-repeat,linear-gradient(207deg,transparent 49%,#d8abb4 50%,transparent 51%) right top/50% 90% no-repeat,#f6dfdb;min-height:78px}
+#sp-root .mx-sec-v:not(.show) span{visibility:hidden}
+#sp-root .mx-sec-v:not(.show) u{background:#993d5b;color:white;border:3px double #dda7a1;border-radius:20px;padding:5px 10px}
+#sp-root[data-page="전개"] section{border-left:3px solid #c17c96}
+#sp-root[data-page="설정"] label:has(input[type=checkbox]){padding:6px 0;border-bottom:1px solid #c57b9126}
+#sp-pop textarea[data-note]{background:#fff5db!important;color:#573f45!important;line-height:1.65;box-shadow:0 3px #ebd8b4}
+#mx11phone{box-sizing:border-box;position:fixed;inset:0;margin:auto;padding:17px;width:min(355px,96vw);height:fit-content;max-height:90dvh;overflow:auto;background:#fff8f9;color:#563947;border:5px solid #634653;border-radius:28px;font:14px/1.5 var(--mainFontFamily,sans-serif);text-shadow:none}
+#mx11phone::backdrop{background:#321c2a66}
+#mx11phone:before{content:'';display:block;background:#614654;height:5px;width:52px;border-radius:8px;margin:0 auto 9px}
+#mx11phone button,#mx11phone textarea{background:#f5e4eb;border:0;color:#773651;font:inherit;padding:6px 8px;border-radius:9px;cursor:pointer}
+#mx11phone textarea{width:100%;min-height:60px;resize:vertical;cursor:text}
+#mx11phone button.active,#mx11phone button:hover{background:#9c4969;color:white}
+#mx11phone .mx11names{display:flex;overflow:auto;gap:5px}
+#mx11phone .mx11names button{white-space:nowrap}
+#mx11phone .mx11log{height:32dvh;overflow:auto;background:#f1e9f0;border-radius:12px;padding:10px;margin:10px 0}
+#mx11phone .mx11msg{white-space:pre-wrap;overflow-wrap:anywhere;background:white;width:fit-content;max-width:88%;margin:7px 0;padding:9px 11px;border-radius:12px}
+#mx11phone .out{margin-left:auto;background:#f5cfdd}
+#mx11phone small{display:block;color:#81576a;font-size:11px}
+#mx11phone .mx11invite{background:#fff9ee;border-left:3px solid #ce7891;padding:9px}
+@media(prefers-reduced-motion:no-preference){#sp-root .mx11pet{animation:mx11peek .42s ease-out}@keyframes mx11peek{from{transform:translateY(6px) rotate(-9deg)}to{transform:none}}}
+#sp-root .mx-sec-v:not(.show) u{inset:50% auto auto 50%;transform:translate(-50%,-50%);width:max-content;height:auto}
+#sp-root .mx-sec .mx11pet{width:40px;position:relative;float:right;z-index:2;margin:-7px 6px -12px 0}
+#sp-root .mx11panel>.mx11pet{margin-top:-35px;margin-right:36px}
+#sp-root .mx11card>.mx11pet{margin:0;width:55px;height:55px}
+body #sp-root .sp-stage .sp-think{top:auto;bottom:16px;max-width:42%;left:17%;right:0;line-height:1.25;max-height:4.6em;overflow:auto;scrollbar-width:thin;pointer-events:auto}
+body #sp-root .sp-stage:has(.mx-folded) .sp-think{bottom:55px;left:22%}
+body #sp-root .sp-stage .mx-lead{white-space:nowrap;line-height:1.2}
+body #sp-root .sp-stage .mx-moods .mx-ml:nth-of-type(3) .mx-card{left:-40px}
+body #sp-root .mx11panel .mx11split input{min-width:0}
+body #sp-root .mx11panel .sp-row input#sp-item{min-width:0;flex:1}
+body #sp-root[data-page="전개"] input[type=range]{accent-color:#b95a7d;max-width:58%}
+body #sp-root .sp-home .mx-strip{overflow:hidden}
+body #sp-root .sp-home .mx-strip span{width:max-content;max-width:none}
+body #sp-root .sp-home .mx-strip button{flex-shrink:0}
+@media(prefers-reduced-motion:reduce){body #sp-root .sp-home .mx-strip{overflow-x:auto}}
+
+body.sp-live #nonQRFormItems:has(#sp-buttons){padding-top:1px}
+body #sp-root .sp-stage .sp-think[hidden]{display:none!important}
+body #sp-root .sp-stage .sp-think{max-width:38%;left:13%;bottom:55px}
+body #sp-root .sp-stage .sp-think:before,body #sp-root .sp-stage .sp-think:after{display:none}
+body #sp-root .mx11panel input[data-val="p.wear"],body #sp-root .mx11panel input[data-val="p.body"]{max-width:74%;width:74%}
+body #sp-root .sp-content:not(.sp-home) .mx-sec-v.show{background:#fff6e9;color:#5d3945}
+body #sp-root .mx-sec-v.show span{color:#5d3945}
+body #sp-root .mx11panel header{margin-bottom:8px}
