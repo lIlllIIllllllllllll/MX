@@ -1278,36 +1278,53 @@ body.sp-live #chat .mes_text {
         left: calc(var(--mx-left) + 22px)!important;
     }
 
+    /* 기본 메뉴 아이콘만 한 줄로 스크롤. 펼친 패널은 뷰포트에 고정. */
     body.sp-layout #top-settings-holder {
-        display: grid;
-        grid-template-columns: repeat(10,1fr);
-        grid-auto-rows: 34px;
-        height: 86px;
-        gap: 0;
-        width: var(--mx-left);
-        left: 10px;
-        top: 12px;
-        padding: 8px;
-        align-content: start;
+        display:flex;
+        flex-flow:row nowrap;
+        justify-content:flex-start;
+        align-items:center;
+        height:50px;
+        width:var(--mx-left);
+        padding:4px 6px;
+        gap:2px;
+        overflow-x:auto;
+        overflow-y:hidden;
+        scrollbar-width:none;
+        overscroll-behavior-x:contain;
+        scroll-padding-inline:6px;
+        backdrop-filter:none!important;
+        transform:none!important;
+        translate:none!important;
+        filter:none!important;
+        contain:none;
     }
-
+    body.sp-layout #top-settings-holder::-webkit-scrollbar {display:none}
     body.sp-layout #top-settings-holder>.drawer {
-        grid-column: span 2;
+        flex:1 0 43px;
+        width:43px;
+        height:38px;
+        align-items:center;
     }
-
-    body.sp-layout #top-settings-holder>.drawer:first-child {
-        grid-column: 2/span 2;
+    body.sp-layout #top-settings-holder>.drawer>.drawer-toggle {
+        width:100%;
+        display:grid;
+        place-items:center;
+    }
+    body.sp-layout #top-settings-holder>.drawer>.drawer-toggle:hover {
+        background:color-mix(in srgb,currentColor 7%,transparent);
+        border-radius:10px;
     }
 
     body.sp-layout #top-settings-holder>.drawer>.drawer-content:not(.maximized) {
         position: fixed!important;
-        inset: 106px auto auto 10px!important;
+        inset: 70px auto auto 10px!important;
         translate: none!important;
         transform: none!important;
         width: var(--mx-left)!important;
         min-width: 0!important;
         max-width: var(--mx-left)!important;
-        max-height: calc(100dvh - 118px)!important;
+        max-height: calc(100dvh - 82px)!important;
         resize: none!important;
         box-sizing: border-box;
         overflow: auto;
@@ -4470,3 +4487,6 @@ body #sp-root .mx11panel input[data-val="p.wear"],body #sp-root .mx11panel input
 body #sp-root .sp-content:not(.sp-home) .mx-sec-v.show{background:#fff6e9;color:#5d3945}
 body #sp-root .mx-sec-v.show span{color:#5d3945}
 body #sp-root .mx11panel header{margin-bottom:8px}
+
+body #sp-root .sp-stage:not(:has(.sp-portraits > img:not([hidden]))) .sp-think{top:4px;bottom:auto;left:0;max-width:42%;max-height:3.4em;padding:4px 7px}
+body #sp-root .sp-stage:not(:has(.sp-portraits > img:not([hidden]))) .sp-fallback{transform:translateY(15px)}

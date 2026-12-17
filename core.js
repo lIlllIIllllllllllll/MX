@@ -5,6 +5,7 @@ import {
     clockOf,
     parseWhen,
     partOf,
+    parseClock,
     isSomeday,
     skipTo,
     holiday,
@@ -289,7 +290,7 @@ function stateLines(s, c, recent) {
     };
     const money = c.money ? 'User money: ' + s.cash + ' ' + (c.unit === '원' ? 'KRW' : c.unit) + (c.unit !== '원' && c.rate > 0 ? ' (1 ' + c.unit + ' ≈ ' + c.rate + ' KRW)' : '') : '';
     const bag = c.money && s.bag.length ? 'Bag: ' + s.bag.join(', ') : '';
-    const plans = c.plan ? s.events.filter(e => Math.abs(toMin(e.date) - toMin(now)) <= 3 * DAY).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6).map(e => e.title + ' (' + [when(e.date), partEn[e.part]].filter(Boolean).join(', ') + ')') : [];
+    const plans = c.plan ? s.events.filter(e => Math.abs(toMin(e.date) - toMin(now)) <= 3 * DAY).sort(bySchedule).slice(0, 6).map(e => e.title + ' (' + [when(e.date), e.time || partEn[e.part]].filter(Boolean).join(', ') + ')') : [];
     const route = (s.route || '').split(/→|->|,/).map(x => x.trim()).filter(Boolean);
     const out = [
         'Now: ' + now + ' ' + weekEn[new Date(s.now * 60000).getUTCDay()] + ' ' + clockOf(s.now) + (hol ? ' (' + (holidayEn[hol] || hol) + ')' : ''),
@@ -301,7 +302,7 @@ function stateLines(s, c, recent) {
         money,
         bag,
         plans.length ? 'Plans: ' + plans.join('; ') : '',
-        c.plan && s.promises.length ? 'Promises without a date: ' + s.promises.slice(0, 8).join('; ') : ''
+        c.plan && s.promises.length ? 'Promises without a date: ' + s.promises.slice(0, 8).map(v=>promiseLabel(s,v)).join('; ') : ''
     ];
     const hp = gaugeEn(c.labels[0], '체력', 'HP'), md = gaugeEn(c.labels[1], '기분', 'mood');
     for (const [i, p] of [
@@ -381,7 +382,7 @@ export function prompt(s, c, ooc, pass, dice, recent) {
         out.push('Use Korean for weather and place (transliterate proper names), clothing and body even if the story is in another language.');
         schema.push('minutes:elapsed in this reply (not plans/flashbacks)' + (c.step ? '' : ' or jump:[days later,"HH:MM"] if the scene skips ahead') + ',place,weather (both in Korean)');
         if (c.plan)
-            schema.push('event:[day as said (tomorrow, in 3 days, next Fri, 12-25…),AM/PM/any,Korean title] for any plan, even vague (several: [[…],[…]]),promise:Korean pledge with no day,kept:[listed promises just kept or dropped]');
+            schema.push('event:[day as said (tomorrow, in 3 days, next Fri, 12-25…),AM/PM/any,Korean title,exact 24h HH:MM or null] for a plan, including agreed changes. Reuse the same title verbatim on reschedule. Return ALL dated commitments (including dated pledges) separately as event:[[...],[...]]. Never omit an explicit meeting time. promise:Korean pledge with no date (use only 비밀 지키기 for confidentiality, no details),kept:[listed promises just kept or dropped]');
         if (c.money)
             schema.push('cash:signed change,item:[Korean name,qty change] (several: [[…],[…]])');
         if (c.music)
@@ -437,6 +438,7 @@ export function tidyState(s) {
             'call'
         ].includes(s.line))
         s.line = /전화|통화/.test(s.line) ? 'call' : /문자/.test(s.line) ? 'sms' : '';
+    reconcilePromises(s);
     return tidySecrets(s);
 }
 export const cycleDay = (s, date) => {
@@ -685,21 +687,75 @@ export function parse(raw) {
         found: !!m
     };
 }
-// 같은 일정이 다시 나오면 새로 넣지 않고 날짜만 고친다
-export function addEvent(s, when, part, title, at = null) {
+// 공개 영역에 비밀의 내용을 반복하지 않는다.
+export function bySchedule(a,b) {
+    const time = e => e.time || (e.part==='오전'?'11:59':e.part==='오후'?'23:59':'12:00');
+    return a.date.localeCompare(b.date) || time(a).localeCompare(time(b));
+}
+
+// 같은 행동에 장소만 덧붙여 날짜가 확정된 경우. 상대방이 다르거나 후보가 여러 개면 유지한다.
+function addsPlace(title,original) {
+    const text=String(original).trim();
+    if(loose(text).length<4 || !text.includes(' ') || !title.endsWith(' '+text))return false;
+    return /^[^\s]+(?:에서|에|으로|로)$/.test(title.slice(0,-text.length).trim());
+}
+function reconcilePromises(s) {
+    if(!Array.isArray(s.events)||!Array.isArray(s.promises))return;
+    const dated=s.events.filter(e=>e.date>=dateOf(s.now)&&!e.approx);
+    s.promises=s.promises.filter(value=>{
+        return dated.filter(e=>addsPlace(e.title,value)).length!==1;
+    });
+}
+export function promiseLabel(s, value) {
+    const hidden = s.secrets.filter(v=>!v.open);
+    if (!hidden.length) return value;
+    if (/비밀|발설|함구|누설|입단속|말하지 않|알리지 않/.test(value)
+        || hidden.some(v=>sameSecret(v.text,value) || (v.signs||[]).some(w=>hasSign(value,w)))) return '비밀 지키기';
+    return value;
+}
+
+// 시간대만 주어진 경우 임의의 시각을 만들지 않는다.
+export function eventClock(text, part='') {
+    const words=['열두','열한','열','아홉','여덟','일곱','여섯','다섯','네','세','두','한'];
+    const v=String(text||'').replace(/(^|[\s"'“‘]|오전|오후|저녁|아침|밤|새벽)(열두|열한|열|아홉|여덟|일곱|여섯|다섯|네|세|두|한)(?=\s*시(?!간))/g,(_,pre,h)=>pre+(12-words.indexOf(h)));
+    const times=[...v.matchAll(/(?:오전|오후|밤|저녁|아침|새벽|am|pm)?\s*(?:\d{1,2}:\d{2}|\d{1,2}\s*시(?!간)(?:\s*\d{1,2}\s*분|\s*반)?|\d{1,2}\s*(?:am|pm)\b)/gi)];
+    if(times.length!==1)return '';
+    const stamp=times[0][0].trim();
+    const m=parseClock((/오전|오후|밤|저녁|아침|새벽|am|pm/i.test(stamp)||stamp.includes(':')?'':part+' ')+stamp);
+    return m==null?'':clockOf(m);
+}
+function datedClause(title, input, now) {
+    const words=title.split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>=2 && !/^(약속|내일|오늘|모레|오후|오전|만나기|지키기)$/.test(w));
+    const matches=String(input).split(/[.!?。\n]|그리고|그런데/).filter(line=>
+        /내일|모레|오늘|\d+월|\d{4}-|tomorrow|today/i.test(line)
+        && !/취소|못 하|하지 않|말자|안 할/.test(line)
+        && words.some(w=>line.includes(w)) && parseWhen(line,now));
+    return matches.length===1 ? matches[0] : '';
+}
+export function addEvent(s, when, part, title, at = null, time='', input='') {
     if (!when || isSomeday(when)) {
         if (!s.promises.some(x => loose(x) === loose(title)))
             s.promises.push(title);
         return null;
     }
-    const hit = parseWhen(when, s.now), same = s.events.find(e => loose(e.title) === loose(title) && e.date >= dateOf(s.now));
+    const hit = parseWhen(when, s.now);
+    let same = s.events.find(e => loose(e.title) === loose(title) && e.date >= dateOf(s.now));
+    if (!same && hit && time) {
+        const pending=s.events.filter(e=>e.date===hit.date && !e.time && !e.approx && addsPlace(title,e.title));
+        if(pending.length===1)same=pending[0];
+    }
+    if (!same && hit && time && /늦추|미루|미뤄|변경|당기|옮기|바꾸|바꿔|reschedule/i.test(input)) {
+        const candidates=s.events.filter(e=>e.date===hit.date && e.title.split(/\s+/).some(w=>w.length>=3 && (title.includes(w)||input.includes(w))));
+        if(candidates.length===1)same=candidates[0];
+    }
     if (!hit && !same)
         issue(s, '「' + title + '」 날짜를 몰라서 사흘 뒤로 적어 뒀어요 · ' + when, at);
     const p = String(part ?? '');
     const x = {
         title,
         date: hit?.date || dateOf(s.now + 3 * DAY),
-        part: /오전|^am$/i.test(p) ? '오전' : /오후|^pm$/i.test(p) ? '오후' : partOf(when) || '미정',
+        ...(time ? {time} : {}),
+        part: time ? (time < '12:00' ? '오전' : '오후') : /오전|^am$/i.test(p) ? '오전' : /오후|^pm$/i.test(p) ? '오후' : partOf(when) || '미정',
         approx: !hit || hit.approx,
         rel: !hit || hit.rel,
         at
@@ -707,8 +763,11 @@ export function addEvent(s, when, part, title, at = null) {
     // 날짜 없던 약속에 날짜가 생기면 약속 목록에서 일정으로 옮긴다
     s.promises = s.promises.filter(y => loose(y) !== loose(title));
     if (same) {
-        if (hit && (!hit.approx || same.approx))
+        if (hit && (!hit.approx || same.approx)) {
+            if(!time && same.time && x.part!=='미정' && x.part!==same.part) delete same.time;
+            if(!time && same.time && x.part==='미정')x.part=same.part;
             Object.assign(same, x);
+        }
         return null;
     }
     s.events.push(x);
@@ -719,7 +778,7 @@ export const stripPetal = t => typeof t === 'string' ? petalBlocks(t).reduce((a,
 const many = v => Array.isArray(v) && Array.isArray(v[0]) ? v : [v];
 // AI가 "+3"처럼 글자로 적어도 숫자로 읽는다
 const num = v => typeof v === 'number' ? v : typeof v === 'string' && /^\s*[+-]?\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN;
-export function apply(s, c, d, at = null) {
+export function apply(s, c, d, at = null, input='') {
     const arr = v => Array.isArray(v) ? v : [];
     const riskKo = { safe: '안전', risky: '모험', costly: '대가', 안전: '안전', 모험: '모험', 대가: '대가' };
     s.options = arr(d.choices).filter(x => Array.isArray(x) && cut(x[1])).slice(0, c.choices).map(([k, v]) => [
@@ -771,16 +830,25 @@ export function apply(s, c, d, at = null) {
     }
     if (c.plan) {
         for (const v of many(d.event).slice(0, 4)) {
-            const [when, part, title] = arr(v).map(x => cut(String(x ?? '')));
-            if (title)
-                addEvent(s, when, part, title, at);
+            const [when, part, title, clock] = arr(v).map(x => cut(String(x ?? '')));
+            if (title) {
+                const single = many(d.event).length===1;
+                const clause=datedClause(title,input,s.now);
+                const time = eventClock(clock,part) || eventClock([when,part,title].join(' '),part) || eventClock(clause || (single && !/[.!?。]\s*[^”"']/.test(input)?input:''),part);
+                addEvent(s, when, part, title, at, time, single?input:'');
+            }
         }
         const pr = cut(d.promise);
-        if (pr && !s.promises.some(x => loose(x) === loose(pr)))
-            s.promises.push(pr);
+        if (pr) {
+            const clause=datedClause(pr,input,s.now);
+            if (clause && !/비밀|함구|누설/.test(pr))
+                addEvent(s,clause,partOf(clause),pr,at,eventClock(clause));
+            else if (!s.promises.some(x => loose(x)===loose(pr))) s.promises.push(pr);
+        }
         const kept = [d.kept].flat().map(x => loose(x)).filter(Boolean);
         if (kept.length)
             s.promises = s.promises.filter(x => !kept.some(k => loose(x).includes(k) || k.includes(loose(x))));
+        reconcilePromises(s);
         s.promises = s.promises.slice(-12);
         // 두 달 넘게 지난 일정은 정리한다
         s.events = s.events.filter(e => e.date >= dateOf(s.now - 60 * DAY));

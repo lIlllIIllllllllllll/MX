@@ -13,6 +13,8 @@ import {
     clamp,
     fields,
     prompt,
+    promiseLabel,
+    bySchedule,
     parse,
     apply,
     tidyState,
@@ -34,7 +36,7 @@ import {
     stripPetal,
     logCash,
     petalBlocks
-} from './core.js?v=0500';
+} from './core.js?v=0501d';
 import {
     DAY,
     clockOf as fmt,
@@ -524,12 +526,13 @@ function deltaText(p,k){
     return d ? (d>0?'+':'')+d : p.reported?.includes(k)?'±0':'—';
 }
 function moods(p){
-    const list=feelings(p,s.now);
+    const list=feelings(p,s.now).reverse();
     if(person<0 && cycleDay(s,dateOf(s.now))) list.push({name:'피로',reason:'주기 설정',until:toMin(dateOf(s.now))+1440,pts:0});
     const total=new Map();
     for(const e of list)total.set(e.name,(total.get(e.name)||0)+Math.max(1,Math.abs(e.pts||0)));
-    const fallback=new Map(Object.entries({annoyed:'짜증',angry:'분노',sad:'슬픔',nervous:'긴장',happy:'기쁨',tired:'피로',love:'설렘',worried:'걱정',embarrassed:'당황'})).get(String(p.feel).toLowerCase());
+    const fallback=new Map(Object.entries({annoyed:'짜증',angry:'분노',sad:'슬픔',nervous:'긴장',happy:'기쁨',tired:'피로',love:'설렘',relieved:'안도',bewildered:'황당함',amused:'즐거움',confused:'당혹감',surprised:'놀라움',grateful:'고마움',worried:'걱정',embarrassed:'당황'})).get(String(p.feel).toLowerCase());
     const lead=[...total].sort((a,b)=>b[1]-a[1])[0]?.[0]||fallback||'평온';
+    const shortLead=lead.replace(/^(?:가벼운|약간의|작은|강한|깊은|커다란)\s+/,'');
     const count=list.filter(e=>e.name===lead).length;
     const order=[...new Set([...tray.pick,...list.keys()])].filter(i=>list[i]);
     const tiles=order.map((idx,j)=>{
@@ -537,7 +540,7 @@ function moods(p){
         if(j>1)return j<6?'<button class=mx-folded data-act="expandMood:'+idx+'" title="'+title+'"></button>':'';
         return '<button class=mx-ml data-act=mood aria-label="'+title+'">'+moodTile(e.name)+'<span class=mx-card><span><b>'+title+(pts?' +'+Math.abs(pts):'')+'</b><strong>'+title+'</strong><em>('+esc(e.reason||'원인 미기록')+')</em><small>'+MOOD_SAY[moodKind(e.name)]+'</small><u>'+left(e.until-s.now)+'</u></span></span></button>';
     }).join('');
-    return {tone:MOOD[moodKind(lead)][0],count,html:'<div class="sp-mood mx-moods"><button data-act=health class=mx-lead>'+esc((count>1?'매우 ':'')+lead)+'</button>'+tiles+'</div>'};
+    return {tone:MOOD[moodKind(lead)][0],count,html:'<div class="sp-mood mx-moods"><button data-act=health class=mx-lead>'+esc((count>1?'매우 ':'')+shortLead)+'</button>'+tiles+'</div>'};
 }
 function pet(image){
     return c.assistant?'<img class=mx11pet alt="" src="'+esc(fileURL('meatcon/'+image+'.webp'))+'">':'';
@@ -594,7 +597,7 @@ function togglePanel(a){
 function panelAction(a,k,i,el){
     if(['health','route','music11','relation','close11'].includes(a))togglePanel(a==='close11'?'':a);
     else if(a==='expandMood'){
-        const list=feelings(current(),s.now);
+        const list=feelings(current(),s.now).reverse();
         const ids=[...new Set([...tray.pick,...list.keys()])].filter(j=>list[j]);
         tray.pick=[ids[1],i].filter(Number.isInteger);
         root.querySelector('.mx-moods').outerHTML=moods(current()).html;
@@ -729,7 +732,7 @@ const MOOD = {
     calm: ['#8cc4a8', '<path d="M7 11h3M14 11h3"/><path d="M9.5 14.8q2.5 1.7 5 0"/>']
 };
 const MOOD_SAY = { happy: '기분이 들떠 있어요.', love: '마음이 두근거려요.', sad: '마음이 가라앉아 있어요.', angry: '속이 부글부글 끓어요.', tired: '몸도 마음도 지쳐 있어요.', nervous: '마음이 조마조마해요.', calm: '마음이 잔잔해요.' };
-const moodKind = n => /화|격노|분노|짜증|억울|질투/.test(n) ? 'angry' : /슬픔|우울|외로|서운|눈물|상처/.test(n) ? 'sad' : /피곤|피로|졸|지침/.test(n) ? 'tired' : /불안|긴장|초조|당황|걱정|두려/.test(n) ? 'nervous' : /설렘|사랑|수줍|두근|애정|그리움/.test(n) ? 'love' : /기쁨|행복|신남|즐거|만족|뿌듯|안도/.test(n) ? 'happy' : 'calm';
+const moodKind = n => /화|격노|분노|짜증|억울|질투/.test(n) ? 'angry' : /슬픔|우울|외로|서운|눈물|상처/.test(n) ? 'sad' : /피곤|피로|졸|지침/.test(n) ? 'tired' : /불안|긴장|초조|당황|당혹|놀라|놀람|황당|걱정|두려/.test(n) ? 'nervous' : /설렘|사랑|수줍|두근|애정|그리움/.test(n) ? 'love' : /기쁨|행복|신남|즐거|만족|뿌듯|안도|고마|감사/.test(n) ? 'happy' : 'calm';
 const moodTile = n => {
     const [bg, face] = MOOD[moodKind(n)];
     return '<i class=mx-tile style="--tile:' + bg + '"><svg viewBox="0 0 24 24" fill="none" stroke="#4a3640" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + face + '</svg></i>';
@@ -882,12 +885,12 @@ function home() {
         ]) : []
     ];
     const rt = gauges.length ? '<div class=sp-gauges>' + gauges.map(([label, v, color]) => '<button data-act="health" title="' + esc(label) + ' ' + v + '">' + esc(cut(label, 2)) + '<i><u style="height:' + clamp(v, 0, 100) + '%;background:' + esc(color) + '"></u></i><small>' + v + '</small></button>').join('') + '</div>' : '';
-    const events = [...s.events].sort((a, b) => a.date.localeCompare(b.date)).filter(x => x.date >= dateOf(s.now)).slice(0, 3);
+    const events = [...s.events].sort(bySchedule).filter(x => x.date >= dateOf(s.now)).slice(0, 3);
     let band = [
         ...c.plan ? routineOn(dateOf(s.now)).map(x => x.part + ' ' + x.title) : [],
         ...c.plan ? [
-            ...events.map(x => '📅 ' + dday(x.date, s.now) + ' ' + x.title + (x.approx ? ' (추정)' : '')),
-            ...s.promises.slice(0, 3).map(x => '🤙 ' + x)
+            ...events.map(x => '📅 ' + dday(x.date, s.now) + ' ' + eventTitle(x) + (x.approx ? ' (추정)' : '')),
+            ...s.promises.slice(0, 3).map(x => '🤙 ' + promiseLabel(s,x))
         ] : [],
         c.music ? '♫ ' + (s.song || '추천곡 받기') : ''
     ].filter(Boolean).join('　 ·　 ');
@@ -913,7 +916,7 @@ const partOrder = x => ({
 const eventsOn = v => [
     ...s.events.filter(x => x.date === v),
     ...routineOn(v)
-].sort((a, b) => partOrder(a) - partOrder(b));
+].sort((a, b) => partOrder(a) - partOrder(b) || (a.time || '99:99').localeCompare(b.time || '99:99'));
 
 function monthGrid() {
     const m = toMin(month + '-01'), first = new Date(m * 60000), end = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
@@ -931,12 +934,13 @@ function monthGrid() {
         ].filter(Boolean).join(' ');
         out += '<button type=button data-act="date:' + v + '" class="' + cls + '" title="' + esc([
             off,
-            ...e.map(x => x.part + ' ' + x.title)
+            ...e.map(x => x.part + ' ' + eventTitle(x))
         ].filter(Boolean).join(' · ')) + '">' + (i + 1) + (e.some(x => /생일|기념/.test(x.title)) ? '♥' : '') + '<i class="' + (e.some(x => x.part !== '오후') ? 'am' : '') + '"></i><i class="' + (e.some(x => x.part !== '오전') ? 'pm' : '') + '"></i></button>';
     }
     return '<div class=sp-cal>' + [...'일월화수목금토'].map((n, i) => '<small' + (i === 0 ? ' class=red' : i === 6 ? ' class=blue' : '') + '>' + n + '</small>').join('') + '<span></span>'.repeat(first.getUTCDay()) + out + '</div><small class=mx-key><i class=am></i>오전<i class=pm></i>오후<b>♥</b>기념일</small>';
 }
-const eventRow = (x, when) => '<div class=mx-ev><em>' + esc(when) + '</em><span>' + esc(x.title) + (x.approx ? '<small>날짜 추정</small>' : '') + '</span>' + (x.at != null ? ib('jump:' + x.at, 'chat', '대화에서 보기') : '') + (x.repeat ? ib('delRoutine:' + s.routines.indexOf(x), 'close', '반복 지우기') : ib('remove:' + s.events.indexOf(x), 'close', '지우기')) + '</div>';
+const eventTitle = x => x.time && !x.title.includes(x.time) ? x.time+' '+x.title : x.title;
+const eventRow = (x, when) => '<div class=mx-ev><em>' + esc(when) + '</em><span>' + esc(eventTitle(x)) + (x.approx ? '<small>날짜 추정</small>' : '') + '</span>' + (x.at != null ? ib('jump:' + x.at, 'chat', '대화에서 보기') : '') + (x.repeat ? ib('delRoutine:' + s.routines.indexOf(x), 'close', '반복 지우기') : ib('remove:' + s.events.indexOf(x), 'close', '지우기')) + '</div>';
 
 function dayPanel() {
     const now = dateOf(s.now), off = fixedHoliday(day), cy = cycleDay(s, day), list = eventsOn(day);
@@ -956,8 +960,8 @@ function stamp(t) {
 const yearRow = () => '<div class=mx-year><span>연도</span>' + b('year:-1', '‹', false, '한 해 전') + '<b>' + Number(dateOf(s.now).slice(0, 4)) + '년</b>' + b('year:1', '›', false, '한 해 뒤') + '</div>';
 
 function calendar() {
-    const now = dateOf(s.now), next = [...s.events].filter(x => x.date >= now).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8), shown = Number(month.slice(0, 4)) === Number(now.slice(0, 4)) ? '' : Number(month.slice(0, 4)) + '년 ';
-    return box(row(b('prev', '‹', false, '지난달'), shown + Number(month.slice(-2)) + '월', b('next', '›', false, '다음 달')) + monthGrid() + dayPanel()) + (next.length || s.promises.length ? box('<h3>다가오는 일</h3>' + next.map(x => eventRow(x, dday(x.date, s.now))).join('') + s.promises.map((x, i) => '<div class=mx-ev><em>약속</em><span>' + esc(x) + '</span>' + b('done:' + i, '끝났어요', false, '지켰거나 없던 일이 됐으면 눌러요') + '</div>').join('')) : '') + box('<h3>시간 맞추기</h3>' + row(b('advance:30', '+30분'), b('advance:180', '+3시간'), b('morning', '다음 날 아침'), b('advance:10080', '+1주')) + yearRow() + input('직접 이동', 'now', now + 'T' + fmt(s.now), 'datetime-local') + select('턴당 시간', 'step', c.step ? c.step + '분' : '자유', [
+    const now = dateOf(s.now), next = [...s.events].filter(x => x.date >= now).sort(bySchedule).slice(0, 8), shown = Number(month.slice(0, 4)) === Number(now.slice(0, 4)) ? '' : Number(month.slice(0, 4)) + '년 ';
+    return box(row(b('prev', '‹', false, '지난달'), shown + Number(month.slice(-2)) + '월', b('next', '›', false, '다음 달')) + monthGrid() + dayPanel()) + (next.length || s.promises.length ? box('<h3>다가오는 일</h3>' + next.map(x => eventRow(x, dday(x.date, s.now))).join('') + s.promises.map((x, i) => '<div class=mx-ev><em>약속</em><span>' + esc(promiseLabel(s,x)) + '</span>' + b('done:' + i, '끝났어요', false, '지켰거나 없던 일이 됐으면 눌러요') + '</div>').join('')) : '') + box('<h3>시간 맞추기</h3>' + row(b('advance:30', '+30분'), b('advance:180', '+3시간'), b('morning', '다음 날 아침'), b('advance:10080', '+1주')) + yearRow() + input('직접 이동', 'now', now + 'T' + fmt(s.now), 'datetime-local') + select('턴당 시간', 'step', c.step ? c.step + '분' : '자유', [
         '자유',
         '10분',
         '30분',
@@ -2009,7 +2013,7 @@ function reminders() {
     return [
         ...s.events.filter(e => e.date === now),
         ...routineOn(now)
-    ].map(e => e.part + ' ' + e.title);
+    ].map(e => e.part + ' ' + eventTitle(e));
 }
 
 function remindNow() {
@@ -3065,7 +3069,8 @@ function setup() {
                 changes.minutes = Math.min(Number(changes.minutes) || 0, 180);
             }
         }
-        apply(s, c, changes, Number(id));
+        tray.pick=[];
+        apply(s, c, changes, Number(id),last);
         if (c.auto && reply.bad && !view)
             issue(s, '상태 정보가 깨져서 이번 답의 변화를 못 읽었어요', Number(id));
         else if (c.auto && !reply.found)
@@ -3196,11 +3201,13 @@ function setup() {
         new ResizeObserver(notePopup).observe($('send_form'));
     // 선택지 줄 : 스크롤바 없이, 마우스 휠을 굴리면 옆으로 넘어간다
     document.addEventListener('wheel', e => {
-        const row = e.target.closest?.('#sp-bar .sp-choices');
+        const menu = document.body.classList.contains('sp-layout') && matchMedia('(min-width:1080px)').matches
+            && !e.target.closest?.('.drawer-content') && e.target.closest?.('#top-settings-holder');
+        const row = menu || e.target.closest?.('#sp-bar .sp-choices');
         if (!row || e.ctrlKey || row.scrollWidth <= row.clientWidth + 1 || Math.abs(e.deltaX) > Math.abs(e.deltaY))
             return;
         e.preventDefault();
-        row.scrollLeft += e.deltaY;
+        row.scrollLeft += e.deltaY * (e.deltaMode===1?16:e.deltaMode===2?row.clientWidth:1);
     }, { passive: false });
     document.addEventListener('keydown', e => {
         if (e.key === 'Escape' && editor && active()) {
