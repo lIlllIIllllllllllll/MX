@@ -41,7 +41,7 @@ import {
     stripPetal,
     logCash,
     petalBlocks
-} from './core.js?v=0600';
+} from './core.js?v=0602';
 import {
     DAY,
     clockOf as fmt,
@@ -73,7 +73,7 @@ const box = html => '<section>' + html + '</section>';
 // 마우스를 올리면 뜨는 설명. 화면에는 이름만 두고 자세한 건 여기에 적는다
 const TIPS = {
     pace: '사건이 얼마나 빨리 넘어가는지예요. 기존은 프리셋과 모델에 맡겨요.',
-    attempt: '켜면 내 행동을 ‘시도’로 봐요. 상대가 거절하거나 실패할 수도 있어요. 주사위를 굴렸으면 그 결과도 참고해요.',
+    attempt: '내 행동은 시도로 보고 새 입력마다 20면체를 굴려요. 미리 굴린 값은 그대로 써요. 상대의 의사와 상황도 반영해요.',
     cast: '한 명: 상대 캐릭터 중심. 세계: 주변 인물과 세상까지 움직여요.',
     style: '담백: 군더더기 없이. 속마음: 상대의 속생각을 조금 비쳐요.',
     length: '답 한 번의 길이예요. 맞춤은 장면에 맞게 알아서.',
@@ -85,7 +85,7 @@ const TIPS = {
     freq: '선택지를 얼마나 자주 받을지예요. 적을수록 토큰이 줄어요.',
     choices: '입력창 위에 뜨는 선택지 개수예요. 0이면 주사위만 남아요.',
     level: '주사위(20면) 성공 기준이에요. 높을수록 어려워요.',
-    quick: '입력창 바로 위에 선택지와 주사위를 보여 줘요. 선택지를 눌러도 입력한 글은 지워지지 않아요.',
+    quick: '입력창 바로 위에 행동 선택지를 보여 줘요. 선택지를 눌러도 입력한 글은 지워지지 않아요.',
     cai: '사칭 살짝 방식이에요. 전개 탭 맨 위에서 바꿔요.',
     auto: '본편 답 끝에 붙는 작은 기록으로 시간 · 장소 · 수치를 갱신해요. 따로 AI를 부르지 않아요.',
     art: '인물 그림을 보여 줘요. 표정 태그가 있으면 감정에 맞게 바뀌어요.',
@@ -148,8 +148,7 @@ pop.hidden = true;
 const tabs = [
     '장면',
     '달력',
-    '전개',
-    '비밀',
+    '연락',
     '설정'
 ];
 const idOf = () => String(ctx().getCurrentChatId?.() || ctx().chatId || '');
@@ -357,7 +356,7 @@ function load() {
     editor = false;
     plus = false;
     ooc = false;
-    dice = 0;
+    dice = lastRoll62 = 0;
     pass = false;
     prev = null;
     turn = null;
@@ -673,7 +672,7 @@ function toolrow() {
     buttons.innerHTML = ib('plus', 'plus', '내 상태 · 작가 노트 · 장면 지시 · OOC') + (c.independentPhone!==false && s.names.length ? b('phone11','✉',false,'독립 연락창') : '');
     buttons.querySelector('button').classList.toggle('active', plus || ooc || !!s.pulse);
     translator.innerHTML = ib('tr', 'tr', '입력 번역' + (paid() ? ' · AI 1회' : ''));
-    bar.hidden = !ooc && !c.quick;
+    bar.hidden = false;
 }
 
 // ── 첫 화면 (상태창) ──
@@ -1229,7 +1228,7 @@ function pageTop() {
         '시작': '시작 설정',
         '보기': '글자 · 크기'
     }[tab] || tab;
-    return '<header class=mx-top>' + ib('인물', 'back', '상태창으로') + '<h2>' + esc(title) + '</h2>' + (tab === 'edit' ? '' : '<small>' + esc(name()) + '</small>') + '</header>';
+    return '<header class=mx-top>' + ib(['전개','비밀'].includes(tab)?'장면':'인물', 'back', ['전개','비밀'].includes(tab)?'장면으로':'상태창으로') + '<h2>' + esc(title) + '</h2>' + (tab === 'edit' ? '' : '<small>' + esc(name()) + '</small>') + '</header>';
 }
 // ── 비밀 ──
 const kindIcon = {
@@ -1399,14 +1398,14 @@ function page() {
     case 'edit':
         return b('에셋', '에셋 관리 · 사진 추가') + box('<h3>' + esc(name()) + '</h3>' + (c.stats ? input(c.labels[0], 'p.hp', p.hp, 'number') : '') + (c.moods ? input(c.labels[1], 'p.mood', moodOf(p, s.now), 'number') : '') + (c.stats ? c.extra.map(x => input(x.n, 'x.' + x.n, p.ex?.[x.n] ?? 50, 'number')).join('') : '') + input('차림새', 'p.wear', p.wear) + input('몸 상태', 'p.body', p.body) + input('에셋 폴더', 'p.folder', p.folder || '') + input('파일명 앞 이름', 'p.prefix', p.prefix || '') + input('표정 태그', 'p.feel', p.feel) + input('장소', 'place', s.place) + input('날씨', 'weather', s.weather) + (person < 0 ? '' : input('관계', 'p.stage', p.stage) + input('기념 시작일', 'p.since', p.since, 'date') + fields.map((k, j) => input((j < 2 ? '상대 → 나 ' : '나 → 상대 ') + (j % 2 ? '신뢰' : '호감'), 'p.' + k, p[k], 'number')).join('')) + b('인물', '완료', true));
     case '장면':
-        return sceneCard() + box('<b>등장인물</b>' + toggle('☾ 방해 금지', 'quiet', s.quiet) + (s.quiet ? '<p>새 인물·사건·연락·퇴장·강제 마무리를 모두 막아요.</p>' : row(...[
+        return row(b('전개','전개 · 글쓰기'),b('비밀','비밀'+(s.secrets.some(x=>!x.open&&x.leaks.length)?' •':''))) + sceneCard() + box('<b>등장인물</b>' + toggle('☾ 방해 금지', 'quiet', s.quiet) + (s.quiet ? '<p>새 인물·사건·연락·퇴장·강제 마무리를 모두 막아요.</p>' : row(...[
             '자유',
             '지정만',
             '등장 금지'
         ].map((x, i) => b('mode:' + i, x, i === s.mode))) + (s.mode ? row(...s.names.map((n, i) => b('pick:' + i, n, s.picks[s.mode].includes(i)))) : '') + '<p>모브는 점원·행인 같은 배경으로만 등장해요. 허용해도 강제하지 않아요.</p>' + ruleNames.map((n, i) => toggle(n, 'rule' + i, s.rules[i])).join('')) + row('<input id=sp-new placeholder="인물 이름">', b('new', '추가'))) + routeBox();
     case '전개':
         // 글 쓰는 방식은 여기 한곳에 모은다
-        return box(rpPicker()) + box('<label' + tip('pace') + '>전개 속도 · '+esc(c.pace)+'<input type="range" min="0" max="3" step="1" data-opt="pace" value="'+Math.max(0,['기존','느긋','보통','빠름'].indexOf(c.pace))+'"></label>' + toggle('입력을 시도로 판정', 'attempt', c.attempt)) + b('세부', '연락 · 세부') + box(Object.entries(styleOpts).filter(([k]) => k !== 'pace' && k !== 'imp').map(([k, [n, ...a]]) => select(n, k, c[k], [
+        return box(rpPicker()) + box('<label' + tip('pace') + '>전개 속도 · '+esc(c.pace)+'<input type="range" min="0" max="3" step="1" data-opt="pace" value="'+Math.max(0,['기존','느긋','보통','빠름'].indexOf(c.pace))+'"></label>' + toggle('유저 편향 금지', 'attempt', c.attempt)) + b('세부', '연락 · 세부') + box(Object.entries(styleOpts).filter(([k]) => k !== 'pace' && k !== 'imp').map(([k, [n, ...a]]) => select(n, k, c[k], [
             '기존',
             ...a
         ])).join(''));
@@ -1432,7 +1431,8 @@ function page() {
             plan: '일정 · 약속',
             money: '지갑 · 가방',
             music: '추천 음악',
-            quick: '선택지 · 주사위',
+            quick: '행동 선택지',
+            attempt: '유저 편향 금지',
             assistant: '도우미 고양이'
         }).map(([k, n]) => toggle(n, k, c[k])).join('') + (c.quick ? select('선택지 개수', 'choices', String(c.choices), [
             '0',
@@ -1450,13 +1450,23 @@ function page() {
 }
 
 // ── 그리기 ──
+let lastRoll62=0;
+function quick62(){
+    const v=s.pulse||{},d=dice||lastRoll62;
+    const result=d?(dice?'':'지난 ')+d+'/'+c.level+(d>=c.level?' ✓':' ↓'):'D20';
+    const title=c.attempt?'유저 편향 금지 켜짐 · 다음 행동에 적용':'유저 편향 금지 꺼짐 · 눌러서 켜기';
+    return '<button type="button" data-act="roll" title="'+title+'" class="die62">'+icon('dice')+'<span aria-live="polite">'+(c.attempt?result:'꺼짐')+'</span></button>'+
+        '<button type="button" class="self62" data-act="self57" title="속마음 · 기분 · 호감">'+(v.emotion?face(moodNames.indexOf(v.emotion),v.intensity):'♡')+esc(v.feeling||'내 상태')+(s.pulse?' ✓':'')+'</button>'+
+        [1,8,24,25].map(j=>'<button type="button" class="mood62" aria-pressed="'+(v.emotion===moodNames[j])+'" data-act="pulse62:'+j+'" title="'+moodNames[j]+' · 다음 답 한 번">'+face(j,v.emotion===moodNames[j]?v.intensity:1)+'</button>').join('')+
+        (s.pulse?ib('clear57','close','상태 예약 취소'):'');
+}
 function controls() {
     const form = $('send_form'), inputEl = $('send_textarea');
     if (!form || !inputEl)
         return;
     if (bar.nextElementSibling !== form)
         form.before(bar);
-    const choices = !ooc && c.quick ? '<div class=sp-choices>' + ib('roll', 'dice', '주사위 · 다음 행동에 적용', dice ? dice + ' / ' + c.level : '') + (c.choices ? s.options : []).slice(0, c.choices).map(([risk, t], i) => '<button data-act="choice:' + i + '"><em>' + ({
+    const choices = !ooc ? '<div class=sp-choices>' + quick62() + (c.quick && c.choices ? s.options : []).slice(0, c.choices).map(([risk, t], i) => '<button data-act="choice:' + i + '"><em>' + ({
         안전: '🛡 안전',
         모험: '🎲 모험',
         대가: '💸 대가'
@@ -1495,7 +1505,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.6.1';
+    root.dataset.version='0.6.2';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
@@ -1518,7 +1528,7 @@ function render() {
     const form = keepForm && tab === '비밀' ? formState() : null;
     keepForm = true;
     root.dataset.page = tab;
-    root.innerHTML = sky() + '<div class="sp-content ' + (isHome ? 'sp-home' : '') + '">' + (isHome ? home() : (s.start ? pageTop() : '') + page()) + '</div><nav>' + tabs.map(t => b(tab === t ? '인물' : t, t, tab === t).replace('<button', '<button' + (t === '비밀' && s.secrets.some(x => !x.open && x.leaks.length) ? ' data-dot' : ''))).join('') + '</nav>';
+    root.innerHTML = sky() + '<div class="sp-content ' + (isHome ? 'sp-home' : '') + '">' + (isHome ? home() : (s.start ? pageTop() : '') + page()) + '</div><nav>' + tabs.map(t => b(tab === t ? '인물' : t, t, tab === t).replace('<button', '<button' + (t === '장면' && s.secrets.some(x => !x.open && x.leaks.length) ? ' data-dot' : ''))).join('') + '</nav>';
     formBack(form);
     if (isHome){
         if(c.dock!==3 || !c.layout)asset();
@@ -1580,7 +1590,18 @@ function draft(t) {
 
 function roll() {
     dice = Math.floor(Math.random() * 20) + 1;
-    render();
+    const die=bar.querySelector('.die62 span');
+    if(die)die.textContent=dice+'/'+c.level+(dice>=c.level?' ✓':' ↓');
+    const chip=document.createElement('div');
+    chip.id='mx-roll62';
+    $('mx-roll62')?.remove();
+    chip.setAttribute('role','status');
+    chip.innerHTML='<img alt="" src="'+esc(fileURL('meatcon/roll.webp'))+'">'+icon('dice')+'<strong>'+dice+' / '+c.level+'</strong> '+(dice>=c.level?'성공':'실패');
+    document.body.append(chip);
+    const r=bar.getBoundingClientRect();
+    chip.style.left=clamp(r.left+8,4,innerWidth-184)+'px';
+    chip.style.bottom=Math.max(64,innerHeight-r.top+4)+'px';
+    setTimeout(()=>chip.remove(),1850);
 }
 // ── 에셋 ──
 let queue = [], processing = false, session = 0, undoInput = null;
@@ -2327,7 +2348,9 @@ async function act(e) {
         (s.openingLocks??=[]).push(['new','unname'].includes(a)?'names':'now');
     }
     if (panelAction(a,k,i,el)) return;
+    if(a==='연락'){tray.who=Math.max(0,person);return showPhone()}
     if (tabs.includes(a) || [
+            '비밀','전개',
             '전달',
             '인물',
             'edit',
@@ -2520,12 +2543,18 @@ async function act(e) {
         const x = s.options[i];
         if (x) {
             draft(x[1]);
-            if (x[0] === '모험' && !dice)
+            if (c.attempt && x[0] === '모험' && !dice)
                 roll();
         }
         return;
     }
+    if(a==='pulse62'){
+        const old=s.pulse||{},emotion=moodNames[i],intensity=old.emotion===emotion?old.intensity%3+1:1;
+        s.pulse={...old,emotion,intensity,mood:points(i,intensity),feeling:levelName(i,intensity),before:s.me.mood};
+        commit();return;
+    }
     if (a === 'roll') {
+        if(!c.attempt){c.attempt=true;config();render();}
         roll();
         return;
     }
@@ -2934,6 +2963,7 @@ async function change(e) {
     else if (k.startsWith('c.'))
         c[k.slice(2)] = k === 'c.size' ? clamp(v, 12, 26) : v;
     else if (Object.hasOwn(defaults, k)) {
+        if(k==='attempt'&&!v)dice=lastRoll62=0;
         c[k] = typeof defaults[k] === 'number' ? parseInt(v) || 0 : v;
     } else {
         remember(k);
@@ -3092,6 +3122,8 @@ function drawMessage(box, m, seen) {
                 parts,
                 body
             };
+            // Some translations omit the user's section. Keep its original wording visible.
+            if(!r.parts && parts && useTr)r.parts=['',parts[1],r.body];
             const list = r.parts ? [
                 [
                     ctx().name1,
@@ -3136,7 +3168,7 @@ function drawMessage(box, m, seen) {
                     if(translated)rewrite.ondblclick=()=>draw(!useTr);
                     original.after(rewrite);
                     d.rewrite=rewrite;
-                    prevBox.classList.remove('sp-hidden');
+                    prevBox.classList.remove('sp-hidden','mx-pending');
                     return;
                 }
                 part.append(p);
@@ -3228,7 +3260,7 @@ function decorateNow() {
             undraw(box);
             continue;
         }
-        const d = drawn.get(box), key = id + "|" + look + '|' + (c.hide && seen.has(id)) + '|' + shownTr(m).length + '|' + (m.extra?.mx_line || '');
+        const d = drawn.get(box), key = id + "|" + look + '|' + (c.hide && seen.has(id)) + '|' + shownTr(m) + '|' + (m.extra?.mx_line || '');
         if (d && d.mes === m.mes && d.key === key && (!d.panel || d.panel.isConnected) && d.userRow === userRow60(box)
             && (!d.rewrite || d.rewrite.isConnected && d.rewrite.previousElementSibling === d.userRow?.querySelector('.mes_text'))
             && (!d.standalone || d.standalone.isConnected && !d.userRow?.querySelector('.mes_text'))
@@ -3242,6 +3274,9 @@ function decorateNow() {
         drawMessage(box, m, seen.has(id));
     }
     for(const el of document.querySelectorAll('#chat .standalone60'))if(drawn.get(el.closest('.mes'))?.standalone!==el)el.remove();
+    for(const node of document.querySelectorAll('#chat .mes.mx-pending')){
+        if(!turn || turn.done || +node.getAttribute('mesid')!==chat?.length-1 || node.querySelector('.mx-rewrite'))node.classList.remove('mx-pending');
+    }
     const rewrites=new Set([...document.querySelectorAll('#chat .mes[mesid]')].map(x=>drawn.get(x)?.rewrite).filter(Boolean));
     for(const node of document.querySelectorAll('#chat .mx-rewrite'))if(!rewrites.has(node))node.remove();
     // 답이 지워져 짝을 잃은 '접힌 입력'은 다시 보이게 한다
@@ -3314,6 +3349,7 @@ function setup() {
         const redo = type !== 'continue' && at === s.lastId && s.before && s.trail[0] === '답 ' + at;
         const lastMsg = chat.slice(0, at).reverse().find(m => !m.is_system);
         typedNow = type !== 'continue' && (!!lastMsg?.is_user || !['swipe', 'regenerate'].includes(type) && !!String(document.querySelector('#send_textarea')?.value || '').trim());
+        if(!ooc && c.attempt && typedNow && !dice && !['swipe','regenerate','continue'].includes(type))roll();
         let text;
         if (redo) {
             const real = s;
@@ -3328,11 +3364,11 @@ function setup() {
         ctx().setExtensionPrompt(key, text, 1, 1, false, 0);
         // 답을 만드는 동안 : 지난 답의 선택지는 숨기고, '내 말 다듬기'면 방금 보낸 내 입력도 바로 접어 둔다
         document.body.classList.add('mx-gen');
-        if (c.cai && typedNow && !ooc)
-            [...document.querySelectorAll('#chat .mes[is_user="true"]')].pop()?.classList.add('mx-pending');
+        if (c.cai && typedNow && !ooc && chat[last]?.is_user && !['swipe','regenerate'].includes(type))
+            document.querySelector('#chat .mes[is_user="true"][mesid="'+last+'"]')?.classList.add('mx-pending');
     });
     on('USER_MESSAGE_RENDERED', id => {
-        if (active() && s.start && c.cai && !ooc)
+        if (active() && s.start && c.cai && !ooc && turn && !turn.done && Number(id)===ctx().chat.length-1 && ctx().chat[Number(id)]?.is_user)
             document.querySelector('#chat .mes[mesid="' + Number(id) + '"]')?.classList.add('mx-pending');
     });
     // 답을 읽어 수치에 반영한다. 생성 흐름을 놓쳤어도(다른 확장의 조용한 생성 등) 답에 상태 블록이 있으면 읽는다.
@@ -3353,6 +3389,7 @@ function setup() {
             return;
         if (ours)
             turn.done = true;
+        if(dice)lastRoll62=dice;
         dice = 0;
         const token = tokenOf(id, m);
         // 'view' : 이미 받은 다른 스와이프로 넘겼을 때, 보이는 답에 맞춰 수치를 다시 맞춘다
@@ -3656,7 +3693,7 @@ function mxStart() {
             if (records.some(r => [...r.addedNodes].some(n => n.matches?.('.welcomePanel'))))
                 tidy();
             if (records.some(r => r.type === 'attributes' || [...r.addedNodes,...r.removedNodes].some(n =>
-                n.matches?.('.mes,.mes_text') || n.querySelector?.('.mes,.mes_text')))) decorate(50);
+                n.matches?.('.mes,.mes_text') || (r.type==='childList' && [...r.removedNodes].includes(n) && n.matches?.('.mx-rewrite,.sp-story,.standalone60')) || n.querySelector?.('.mes,.mes_text')))) decorate(50);
         }).observe(chat, { childList: true, subtree:true, attributes:true, attributeFilter:['mesid','is_user'] });
         tidy();
     }
