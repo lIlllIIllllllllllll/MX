@@ -4344,3 +4344,20 @@ body #sp-root .sp-stage .mx-card u {
     color: #8a93a0;
     margin-top: 2px;
 }
+
+/* 답 만드는 동안 : 지난 선택지 숨김 · 다듬을 내 입력 미리 접기 */
+body.mx-gen #sp-bar .sp-choices,
+#chat .mes.mx-pending {
+    display: none !important;
+}
+/* 내 입력 글 : 오른쪽 정렬 · 벌어진 글자 간격 없이 보통 글처럼 */
+body.sp-live #chat .mes[is_user="true"] .mes_text,
+body.sp-live #chat .mes[is_user="true"] .mes_text :is(p,span,q,em,i) {
+    text-align: start !important;
+    text-align-last: auto !important;
+    word-spacing: normal !important;
+    letter-spacing: normal;
+}
+body.sp-live #chat .mes[is_user="true"] .mes_text {
+    margin-left: 0 !important;
+}

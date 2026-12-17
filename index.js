@@ -34,7 +34,7 @@ import {
     stripPetal,
     logCash,
     petalBlocks
-} from './core.js?v=0433';
+} from './core.js?v=0434';
 import {
     DAY,
     clockOf as fmt,
@@ -47,7 +47,7 @@ import {
     daysAway,
     longDate,
     markedSkip
-} from './time.js?v=0433';
+} from './time.js?v=0434';
 const ctx = () => SillyTavern.getContext(), $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, k => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -2793,6 +2793,14 @@ function setup() {
         } else
             text = hint();
         ctx().setExtensionPrompt(key, text, 1, 1, false, 0);
+        // 답을 만드는 동안 : 지난 답의 선택지는 숨기고, '내 말 다듬기'면 방금 보낸 내 입력도 바로 접어 둔다
+        document.body.classList.add('mx-gen');
+        if (c.cai && typedNow && !ooc)
+            [...document.querySelectorAll('#chat .mes[is_user="true"]')].pop()?.classList.add('mx-pending');
+    });
+    on('USER_MESSAGE_RENDERED', id => {
+        if (active() && s.start && c.cai && !ooc)
+            document.querySelector('#chat .mes[mesid="' + Number(id) + '"]')?.classList.add('mx-pending');
     });
     // 답을 읽어 수치에 반영한다. 생성 흐름을 놓쳤어도(다른 확장의 조용한 생성 등) 답에 상태 블록이 있으면 읽는다.
     const take = (id, type) => {
@@ -2974,6 +2982,8 @@ function setup() {
             clear();
             decorate(60);
             setTimeout(() => {
+                document.body.classList.remove('mx-gen');
+                document.querySelectorAll('#chat .mx-pending').forEach(x => x.classList.remove('mx-pending'));
                 if (turn !== t)
                     return;
                 turn = null;
