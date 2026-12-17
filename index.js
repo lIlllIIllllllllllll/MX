@@ -1855,6 +1855,42 @@ function transSettings() {
     ]) + toggle('번역 먼저 보기', 'trFirst', c.trFirst) + input('이름·용어 지침', 'c.gloss', c.gloss) + '<small>‘답 끝난 뒤’는 답을 받은 뒤 위의 번역 방식으로 따로 번역해요(무료 번역이면 비용 없음). ‘답과 함께’는 AI가 답 쓸 때 번역도 같이 써서 따로 부르지 않는 대신 답이 길어져요.</small>' + b('undoTr', '입력 원문 복원'));
 }
 
+// 무료 번역용 : 문단(줄바꿈) 경계에서 1500자 안쪽 덩어리로 자른다. 한 문단이 길면 문장 끝에서 자른다
+function freeChunks(text, max = 1500) {
+    const units = [];
+    for (const [i, part] of String(text).split(/(\n+)/).entries()) {
+        if (i % 2) {
+            units.push([null, part]);
+            continue;
+        }
+        let rest = part;
+        while (rest.length > max) {
+            const cut = Math.max(rest.lastIndexOf('. ', max), rest.lastIndexOf('! ', max), rest.lastIndexOf('? ', max), rest.lastIndexOf('다. ', max));
+            const at = cut > max / 3 ? cut + 1 : max;
+            units.push([rest.slice(0, at), ' ']);
+            rest = rest.slice(at).trimStart();
+        }
+        units.push([rest, '']);
+    }
+    // 이웃한 조각을 1500자 안쪽으로 다시 묶는다
+    const chunks = [];
+    let cur = '', gap = '';
+    for (const [piece, sep] of units) {
+        if (piece === null) {
+            gap += sep;
+            continue;
+        }
+        if (cur && cur.length + gap.length + piece.length > max) {
+            chunks.push([cur, gap]);
+            cur = piece;
+        } else
+            cur += gap + piece;
+        gap = sep;
+    }
+    chunks.push([cur, gap]);
+    return chunks;
+}
+
 async function convertText(text, lang) {
     const code = [
         'ko',
@@ -1867,18 +1903,30 @@ async function convertText(text, lang) {
         'de'
     ][languages.indexOf(lang)] || 'ko';
     if (c.engine === '무료 번역') {
-        // 실리태번 서버의 무료 번역 통로 (구글 · 빙)
-        const r = await fetch('/api/translate/' + (c.freeTr === '빙' ? 'bing' : 'google'), {
-            method: 'POST',
-            headers: ctx().getRequestHeaders(),
-            body: JSON.stringify({
-                text,
-                lang: code
-            })
-        });
-        if (!r.ok)
-            throw Error();
-        return (await r.text()).trim();
+        // 실리태번 서버의 무료 번역 통로 (구글 · 빙). 긴 글은 거절당하므로 문단 단위로 나눠 보낸다
+        const one = async (piece, again = true) => {
+            const r = await fetch('/api/translate/' + (c.freeTr === '빙' ? 'bing' : 'google'), {
+                method: 'POST',
+                headers: ctx().getRequestHeaders(),
+                body: JSON.stringify({
+                    text: piece,
+                    lang: code
+                })
+            });
+            if (r.ok)
+                return (await r.text()).trim();
+            if (!again)
+                throw Error();
+            await new Promise(ok => setTimeout(ok, 1200));
+            return one(piece, false);
+        };
+        const out = [];
+        for (const [piece, gap] of freeChunks(text)) {
+            out.push(/\S/.test(piece) ? await one(piece) : piece, gap);
+            if (gap)
+                await new Promise(ok => setTimeout(ok, 250));
+        }
+        return out.join('').trim();
     }
     const system = 'Translate the supplied passage to ' + (langEn[lang] || lang) + '. Return only the translation. Keep paragraph breaks and <me> tags.' + (c.gloss ? ' Names and terms: ' + c.gloss : '');
     if (c.engine === '다른 API 모델') {
