@@ -4566,3 +4566,5 @@ body.sp-layout[data-mx-dock="3"]{
 #mx11phone .mx11pix svg{width:100%;height:auto;image-rendering:pixelated}
 #mx11phone .mx11stickers .mx11pix svg{width:36px;height:36px}
 #mx11phone .mx11sticker .mx11pix svg{width:72px;height:72px}
+/* 내 상태 · 지시 : 오른쪽 판 지갑 · 가방 줄 밑 */
+#sp-pop.mx-side{transform:none!important}
