@@ -1012,7 +1012,13 @@ function asset() {
 }
 
 async function showArt(img, v, person) {
-    const p = person < 0 ? s.me : s.persons[person], who = person < 0 ? persona() : s.names[person], ch = ctx().characters?.find(x => x?.name === who);
+    const p = person < 0 ? s.me : s.persons[person], who = person < 0 ? persona() : s.names[person];
+    // 상태창 이름과 카드 이름이 조금 달라도(성 · 이름만, 대소문자) 같은 카드로 본다
+    const low = x => String(x || '').normalize('NFKC').trim().toLowerCase(), close = (a, b) => !!a && !!b && (a === b || a.split(/\s+/).includes(b) || b.split(/\s+/).includes(a));
+    const cards = ctx().characters || [], ch = cards.find(x => x?.name === who) || cards.find(x => close(low(x?.name), low(who)));
+    const now = ctx().characters?.[ctx().characterId], nowAv = ctx().groupId ? '' : now?.avatar?.replace(/\.[^.]+$/, '');
+    // 지금 대화의 카드 폴더 : 이름이 같거나, 첫 번째 인물(보통 카드 주인공)이면 그 인물의 폴더로 쓴다
+    const cardOwn = person >= 0 && !ch && (person === 0 || close(low(ctx().name2), low(who)));
     if (!c.art || !who)
         return;
     try {
@@ -1038,11 +1044,10 @@ async function showArt(img, v, person) {
         const word = x => alias[norm(x)] || norm(x), id = word(p.prefix || who);
         const av = ch?.avatar?.replace(/\.[^.]+$/, '');
         const override = ctx().extensionSettings.expressionOverrides?.find(x => x.name === av)?.path;
+        const nowOverride = nowAv && ctx().extensionSettings.expressionOverrides?.find(x => x.name === nowAv)?.path;
+        const mine = [p.folder, override, who, av, ...cardOwn ? [nowOverride, nowAv, ctx().name2] : []].filter(Boolean);
         const folders = [
-            p.folder,
-            override,
-            who,
-            av,
+            ...mine,
             s.names[0],
             ctx().name2
         ].filter(Boolean);
@@ -1056,12 +1061,7 @@ async function showArt(img, v, person) {
                 sprites.delete(folder);
                 continue;
             }
-            const own = [
-                p.folder,
-                override,
-                who,
-                av
-            ].includes(folder);
+            const own = mine.includes(folder);
             const pool = list.map(x => {
                 let t = norm(x.label).replace(/[ _-]*\d+$/, '');
                 const named = t.startsWith(id + '_') || t.startsWith(id + ' ');
@@ -1072,7 +1072,8 @@ async function showArt(img, v, person) {
                 };
             }).filter(a => a.named || own && !a.tag.includes('_'));
             const match = word(p.feel).replace(id + '_', '').replace(/\d+$/, '');
-            const found = pool.find(a => a.named && a.tag === match) || pool.find(a => a.tag === match) || pool.find(a => a.tag === 'neutral') || pool.find(a => a.named);
+            // 표정 이름은 양쪽 다 같은 말로 바꿔 비교한다 (joy와 smile, 기쁨 등). 맞는 게 없으면 기본 표정, 그것도 없으면 아무 그림이라도
+            const found = pool.find(a => a.named && word(a.tag) === match) || pool.find(a => word(a.tag) === match) || pool.find(a => a.tag === 'neutral' || a.tag === 'default') || pool.find(a => a.named) || (own ? pool[0] : null);
             if (!found)
                 continue;
             const hit = found.x;
@@ -1589,7 +1590,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.6.3';
+    root.dataset.version='0.6.4';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
