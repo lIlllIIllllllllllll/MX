@@ -365,7 +365,7 @@ export function prompt(s, c, ooc, pass, dice, recent) {
         ...notes
     ];
     if (c.literary)
-        out.push('Write close third-person novel prose' + (lang ? '' : ' in Korean') + ', picking up from the last line or movement. The other side wants something now and hides something; let words and actions slightly disagree, with brief inner thoughts in their own voice. Fit speech and address to the relationship. Do not name an emotion and then act it out, echo the user, or explain the scene. One concrete shift per reply.' + (c.cai ? '' : ' Leave the user\'s lines and choices unwritten unless told.') + ' Stop where the user can react; no forced question.');
+        out.push('Novel prose' + (lang ? '' : ' in Korean') + ': close third person in the viewpoint character\'s own idiom, plain exact sentences, concrete detail over summary, feeling shown through action and speech and partly left unsaid. Open on what the last turn does to them, never retelling it; someone wants something now and hides something, so let words and acts disagree. One real shift per reply, airy paragraphs, end on a live moment, no summary.' + (c.cai ? '' : ' Leave the user\'s lines and choices unwritten unless told.') + ' No forced question.');
     if (c.attempt)
         out.push('Do not favor the user. User actions are attempts: weigh feasibility, consent, ability, relationship and facts. Characters may refuse; no forced success or failure.' + (dice ? ' D20 ' + dice + ' vs ' + c.level + (dice>=c.level?' favors success':' favors failure')+' only for uncertain actions; never override consent or facts.' : ''));
     // 롤플 방식 : 풀사칭(전부) · 롤플(없음) · 사칭 살짝(cai) 중 하나만 보낸다
