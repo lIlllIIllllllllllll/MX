@@ -1351,7 +1351,14 @@ function home() {
         const idx=s.persons.indexOf(other);
         body=status61(-1,other)+(other?status61(idx,other):'');
     }
-    return tape + body + '<div class=sp-pockets>' + (c.money ? ib('wallet', 'wallet', '지갑' + (unit52() !== '원' && rate52() > 1 ? ' · 약 ' + Math.round(s.cash * rate52()).toLocaleString() + '원' : ''), s.cash.toLocaleString() + unit52()) + ib('bag', 'bag', '가방', '가방' + (s.bag.length ? ' ' + s.bag.length : '')) : '') + ib('wear', 'wear', '내 차림새', '차림새') + (c.assistant ? '<button type=button data-act=cat title="도우미">' + con('pocket', 'mx-cat') + '</button>' : '') + '</div><div id=sp-inline>' + inline() + '</div>';
+    return tape + body + '<div class=sp-pockets>' + (c.money ? ib('wallet', 'wallet', '지갑' + (unit52() !== '원' && rate52() > 1 ? ' · 약 ' + Math.round(s.cash * rate52()).toLocaleString() + '원' : ''), s.cash.toLocaleString() + unit52()) + ib('bag', 'bag', '가방', '가방' + (s.bag.length ? ' ' + s.bag.length : '')) : '') + ib('wear', 'wear', '내 차림새', '차림새') + (c.assistant ? '<button type=button data-act=cat title="도우미">' + con('pocket', 'mx-cat') + '</button>' : '') + '</div>' + meRow76() + '<div id=sp-inline>' + inline() + '</div>';
+}
+// 오른쪽 판 지갑 줄 밑 : 내 상태 줄(내 표정 · 기분 이름 · 체력 · 기분 동그라미)과 내 상태 · 지시 빠른 줄
+function meRow76() {
+    if (c.dock === 3 && c.layout) return '';
+    const me = s.me, v = s.pulse || {}, id = v.emotion ? moodNames.indexOf(v.emotion) : emotion(me), lv = v.emotion ? v.intensity || 1 : 1;
+    const ring = (label, val, color) => '<button type=button class=mx-ring76 data-act=me76 title="' + esc(label + ' ' + val) + '" style="--v:' + clamp(val, 0, 100) + ';--t:' + esc(color) + '"><b>' + val + '</b><small>' + esc(cut(label, 3)) + '</small></button>';
+    return '<div class=mx-me76><button type=button class=mx-me76face data-act=self57 title="속마음 · 기분 · 호감">' + face(Math.max(0, id), lv) + '</button><button type=button class=mx-me76name data-act=self57><b>' + esc(persona()) + '</b><small>' + esc(moodNames[Math.max(0, id)] || '') + ' ›</small></button><span class=mx-me76fill></span>' + (c.stats ? ring(c.labels[0], me.hp, c.colors[0]) : '') + (c.moods ? ring(c.labels[1], moodOf(me, s.now), c.colors[1]) : '') + '</div><div id=sp-quick76></div>';
 }
 
 function walletSettings() {
@@ -1740,7 +1747,10 @@ function controls() {
         return;
     if (bar.nextElementSibling !== form)
         form.before(bar);
-    const choices = !ooc ? '<div class=sp-choices>' + quick62() + (c.quick && c.choices ? s.options : []).slice(0, c.choices).map(([risk, t], i) => '<button data-act="choice:' + i + '"><em>' + ({
+    // 판이 보이면 내 상태 · 표정 · 주사위 · 지시 줄은 오른쪽 판의 내 상태 줄 밑에, 아니면 예전처럼 입력칸 위에
+    const slot = $('sp-quick76'), side = !!slot && !root.hidden && innerWidth > 720 && !ooc;
+    if (slot) slot.innerHTML = side ? '<div class=sp-choices>' + quick62() + b('note', '📝 지시', editor, '작가 노트 · 장면 지시') + '</div>' : '';
+    const choices = !ooc ? '<div class=sp-choices>' + (side ? '' : quick62()) + (c.quick && c.choices ? s.options : []).slice(0, c.choices).map(([risk, t], i) => '<button data-act="choice:' + i + '"><em>' + ({
         안전: '🛡 안전',
         모험: '🎲 모험',
         대가: '💸 대가'
@@ -1781,7 +1791,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.7.8';
+    root.dataset.version='0.7.9';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
@@ -1866,7 +1876,7 @@ function draft(t) {
 
 function roll() {
     dice = Math.floor(Math.random() * 20) + 1;
-    const die=bar.querySelector('.die62 span');
+    const die=document.querySelector('#sp-quick76 .die62 span')||bar.querySelector('.die62 span');
     if(die)die.textContent=dice+'/'+c.level+(dice>=c.level?' ✓':' ↓');
     const chip=document.createElement('div');
     chip.id='mx-roll62';
@@ -1874,7 +1884,7 @@ function roll() {
     chip.setAttribute('role','status');
     chip.innerHTML='<img alt="" src="'+esc(fileURL('meatcon/roll.webp'))+'">'+icon('dice')+'<strong>'+dice+' / '+c.level+'</strong> '+(dice>=c.level?'성공':'실패');
     document.body.append(chip);
-    const r=bar.getBoundingClientRect();
+    const r=(die?.closest('.sp-choices')||bar).getBoundingClientRect();
     chip.style.left=clamp(r.left+8,4,innerWidth-184)+'px';
     chip.style.bottom=Math.max(64,innerHeight-r.top+4)+'px';
     setTimeout(()=>chip.remove(),1850);
@@ -2755,6 +2765,7 @@ async function act(e) {
         return info('');
     if(a==='face57'){c.pixel=!i;c.thought=true;config();render();return}
     if(a==='self57'){plus='self';editor=false;controls();return}
+    if(a==='me76'){person=-1;note='health';tab='인물';render();return}
     if(a==='group60'){
         pop.querySelectorAll('.groups60 button').forEach((button,j)=>button.setAttribute('aria-pressed',String(j===i)));
         pop.querySelectorAll('.grid60 section').forEach((section,j)=>section.hidden=j!==i);
