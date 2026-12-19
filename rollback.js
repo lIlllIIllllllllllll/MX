@@ -1,4 +1,4 @@
-import {initial,apply,parse,petalBlocks,isUser,stats,fields} from './core.js?v=0820';
+import {initial,apply,parse,petalBlocks,isUser,stats,fields} from './core.js?v=0830';
 
 export const tokenOf=(id,m)=>id+'/'+Array.from(m.mes||'').reduce((n,x)=>Math.imul(n^x.charCodeAt(0),16777619),-2128831035);
 const stamp=m=>String(m.send_date??'');

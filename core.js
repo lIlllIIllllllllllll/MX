@@ -395,7 +395,7 @@ export function prompt(s, c, ooc, pass, dice, recent) {
         style.push('Write the story in ' + lang + '.');
     const out = [
         '[Current scene]\n' + base,
-        s.pulse ? 'User private state for this turn only (not spoken or known to others). Respect the selected mood and affection adjustment, never duplicate it in deltas: '+JSON.stringify(s.pulse) : '',
+        s.pulse ? pulseLine(s.pulse) : '',
         rules(s),
         style.join(' '),
         ...notes
@@ -838,6 +838,14 @@ export function personChanges(people){
         merged.set(key,x);
     }
     return [...merged.values()];
+}
+// 상태 전달 : 사용자가 고른 속마음을 다음 답 한 번에만 몰래 알린다
+const FEEL_EN=['calm','happy','at ease','lively','hopeful','proud','confident','relieved','fluttery','in love','playful','touched','shy','wistful','jealous','lonely','focused','inspired','curious','surprised','confused','dazed','bored','motivated','sad','angry','tense','anxious','afraid','irritated','flustered','hurt','tired','sleepy','hungry','unwell','cold','hot','uncomfortable','full'];
+const KO_MOOD=['평온','행복','편안','활기','기대','뿌듯','자신감','안도','설렘','사랑','장난','감동','부끄럼','그리움','질투','외로움','집중','영감','호기심','놀람','혼란','멍함','지루함','의욕','슬픔','분노','긴장','불안','두려움','짜증','당황','서운함','피곤','졸림','배고픔','아픔','추위','더위','불쾌','포만'];
+export function pulseLine(v){
+    const en=FEEL_EN[KO_MOOD.indexOf(v.emotion)]||'', degree=['','slightly ','quite ','very '][v.intensity||1]||'';
+    const bits=[en&&('feeling '+degree+en+(v.target?' toward '+v.target:'')), v.thought&&('thinking privately: "'+cut(v.thought,200)+'"')].filter(Boolean);
+    return 'Private state of the user for this reply only: the user is quietly '+(bits.join('; ')||'unchanged')+'. Let it color the user\'s manner and how the moment lands, never state it outright or have others read it as a fact.'+(v.change?' The user\'s own affection change ('+(v.change>0?'+':'')+v.change+') is already counted; do not repeat it in mine.':'');
 }
 export function consumePulse(s){
     const v=s.pulse;

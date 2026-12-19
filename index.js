@@ -1,6 +1,6 @@
 import {face,emotion,labels as moodNames,levelName,points,picker} from './mood.js?v=0600';
-import {checkpoint,record,deletionPlan,recount,tokenOf} from './rollback.js?v=0820';
-import {collectOpening, inferOpening, planOpening} from './opening.js?v=0820';
+import {checkpoint,record,deletionPlan,recount,tokenOf} from './rollback.js?v=0830';
+import {collectOpening, inferOpening, planOpening} from './opening.js?v=0830';
 import {touchTurn, touchLines, lovers, alias, undoTouch, caughtTouch, KINDS as touchKinds, josa} from './touch.js?v=0630';
 // 미트볼 X · 화면과 실리태번 연결
 // core.js : 상태, 비밀, AI에 보낼 지시문, 답에서 변화 읽기 / time.js : 날짜와 시간 계산
@@ -43,7 +43,7 @@ import {
     stripPetal,
     logCash,
     petalBlocks
-} from './core.js?v=0820';
+} from './core.js?v=0830';
 import {
     DAY,
     clockOf as fmt,
@@ -1760,13 +1760,15 @@ function page() {
 
 // ── 그리기 ──
 let lastRoll62=0;
+// 한 번 누르면 내 기분 + 지금 상대에게 내 호감 조금 + 다음 답에만 몰래 전달 (상태 전달)
+const FEEL62=[[8,2],[11,2],[14,1],[31,-1],[29,-2]];
 function quick62(){
     const v=s.pulse||{},d=dice||lastRoll62;
     const result=d?(dice?'':'지난 ')+d+'/'+c.level+(d>=c.level?' ✓':' ↓'):'D20';
     const title=c.attempt?'유저 편향 금지 켜짐 · 다음 행동에 적용':'유저 편향 금지 꺼짐 · 눌러서 켜기';
     return '<button type="button" data-act="roll" title="'+title+'" class="die62">'+icon('dice')+'<span aria-live="polite">'+(c.attempt?result:'꺼짐')+'</span></button>'+
-        '<button type="button" class="self62" data-act="self57" title="속마음 · 기분 · 호감">'+(v.emotion?face(moodNames.indexOf(v.emotion),v.intensity):'♡')+esc(v.feeling||'내 상태')+(s.pulse?' ✓':'')+'</button>'+
-        [1,8,24,25].map(j=>'<button type="button" class="mood62" aria-pressed="'+(v.emotion===moodNames[j])+'" data-act="pulse62:'+j+'" title="'+moodNames[j]+' · 다음 답 한 번">'+face(j,v.emotion===moodNames[j]?v.intensity:1)+'</button>').join('')+
+        '<button type="button" class="self62" data-act="self57" title="속마음 · 기분 · 호감">'+(v.emotion?face(moodNames.indexOf(v.emotion),v.intensity):'♡')+esc(v.feeling||'내 상태')+(v.change?' '+(v.change>0?'+':'')+v.change:'')+(s.pulse?' ✓':'')+'</button>'+
+        FEEL62.map(([j,n])=>'<button type="button" class="mood62" aria-pressed="'+(v.emotion===moodNames[j])+'" data-act="pulse62:'+j+'" title="'+moodNames[j]+' · 내 호감 '+(n>0?'+':'')+n+' · 다음 답 한 번 (한 번 더 누르면 세게, 네 번째는 취소)">'+face(j,v.emotion===moodNames[j]?v.intensity:1)+'</button>').join('')+
         (s.pulse?ib('clear57','close','상태 예약 취소'):'');
 }
 function controls() {
@@ -1819,7 +1821,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.8.2';
+    root.dataset.version='0.8.3';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
@@ -2919,8 +2921,15 @@ async function act(e) {
         return;
     }
     if(a==='pulse62'){
-        const old=s.pulse||{},emotion=moodNames[i],intensity=old.emotion===emotion?old.intensity%3+1:1;
-        s.pulse={...old,emotion,intensity,mood:points(i,intensity),feeling:levelName(i,intensity),before:s.me.mood};
+        const old=s.pulse||{},emotion=moodNames[i];
+        if(old.emotion===emotion&&old.intensity>=3){delete s.pulse;commit();return}
+        const intensity=old.emotion===emotion?old.intensity+1:1;
+        const base=(FEEL62.find(x=>x[0]===i)||[0,0])[1];
+        const who=s.persons[person>=0?person:Math.max(0,s.last||0)]?s.names[person>=0?person:Math.max(0,s.last||0)]:'';
+        const p=s.persons[s.names.indexOf(who)];
+        const nudge=base&&p?{target:who,change:Math.sign(base)*Math.min(5,Math.abs(base)+intensity-1),from:p.mine}:{};
+        const {target,change,from,...rest}=old;
+        s.pulse={...rest,...nudge,emotion,intensity,mood:points(i,intensity),feeling:levelName(i,intensity),before:s.me.mood};
         commit();return;
     }
     if (a === 'roll') {
