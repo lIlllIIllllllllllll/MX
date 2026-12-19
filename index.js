@@ -105,6 +105,7 @@ const TIPS = {
     encounters: '관계가 움직일 만한 작은 사건을 가끔 넣어요.',
     news: '장면과 관련된 세상 소식을 가끔 넣어요.',
     touch: '연인이 된 인물이 가끔 몰래 내 폰을 만져요 · 연락처 이름, 달력, 쪽지, 지갑, 가방, 약속. AI를 따로 부르지 않아요. 연인 사이의 스킨십도 자연스럽게 허용해요.',
+    mxStyle: '담백하고 정확한 문장, 인물 말버릇대로의 대사, 앵무새 · 상투구 금지 같은 미트볼 문체를 확장이 직접 넣어요. 끄면 쓰는 프리셋만 따라요.',
     phoneScene: '연락하다가 인물이 찾아오거나 전화하는 등 직접 움직이면 본편 답이 한 번 저절로 이어져요. 가끔만, 성격과 관계에 맞을 때만이에요.',
     talkLock: '장면 전환과 행동 묘사를 줄이고 대사를 주고받는 위주로 가요. 사칭 살짝 · 롤플 대화에 좋아요.',
     touchRate: '몰래 만지는 빈도예요. 연달아 하지 않게 네 번은 쉬어요.',
@@ -1781,7 +1782,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.7.5';
+    root.dataset.version='0.7.6';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
@@ -2456,7 +2457,7 @@ function extraPage() {
         '느리게',
         '보통',
         '빠르게'
-    ]) + toggle('관계 이벤트', 'encounters', c.encounters) + toggle('소식', 'news', c.news) + toggle('연인의 손길', 'touch', c.touch) + (c.touch ? select('몰래 만지는 빈도', 'touchRate', c.touchRate, ['드물게', '가끔', '자주']) + (lovers(s).length ? '' : '<small>관계가 연인 · 애인 · 부부가 되면 시작돼요.</small>') : '') + select('선택지 빈도', 'freq', c.freq, [
+    ]) + toggle('관계 이벤트', 'encounters', c.encounters) + toggle('소식', 'news', c.news) + toggle('미트볼 문체', 'mxStyle', c.mxStyle !== false) + toggle('연인의 손길', 'touch', c.touch) + (c.touch ? select('몰래 만지는 빈도', 'touchRate', c.touchRate, ['드물게', '가끔', '자주']) + (lovers(s).length ? '' : '<small>관계가 연인 · 애인 · 부부가 되면 시작돼요.</small>') : '') + select('선택지 빈도', 'freq', c.freq, [
         '매번',
         '두 턴마다',
         '세 턴마다',
@@ -2475,6 +2476,19 @@ function skipHint() {
 }
 const gapEn = n => n >= 2880 ? Math.round(n / 1440) + ' days' : n >= 1440 ? 'a day' : n >= 120 ? Math.round(n / 60) + ' hours' : n >= 60 ? 'an hour' : n + ' minutes';
 const gapKo = n => n >= 1440 ? Math.round(n / 1440) + '일' : n >= 60 ? Math.round(n / 60 * 10) / 10 + '시간' : n + '분';
+// 미트볼 문체 : 프리셋을 다시 가져오지 않아도 확장이 직접 넣는다 (채팅 끝 가까이). 끄면 프리셋 · 다른 프롬만 따른다
+const pickOne76 = a => a[Math.floor(Math.random() * a.length)];
+function styleNote() {
+    if (c.mxStyle === false) return '';
+    return ['[Style]',
+        'Narration: plain, exact, unshowy sentences; concrete nouns and strong verbs, one adjective only when it earns its place; no hedges, stacked pairs or decorative similes. Stay close behind the viewpoint character and let the narration lean into their idiom: what they find ridiculous, what they want right now, the excuses they give themselves. Show inner life through action, speech and what they notice; never name an emotion and then act it out, and skip stock body cues (clenched jaw, raised brow, breath catching). One sharp sensory detail beats description. Let feeling build across paragraphs and leave part of it unsaid. Short airy paragraphs, varied sentence length, no expository asides.',
+        'Dialogue carries the scene: each person sounds like themselves (vocabulary, rhythm, habits, speech level toward this listener). Real talk is messy: interruptions, fragments, answering the wrong question, saying less than they mean. Grounded and understated, never theatrical or quippy for its own sake.',
+        'People act from their own goals, moods and limits and have lives away from the user. No sycophancy or special treatment without a reason, no therapist talk, believable relationship pace, and nobody knows what they could not perceive.',
+        'Open on what the last turn does to the people here, never retelling it. Something moves each reply. End on a live moment, never a summary, lesson, scenery fade-out or question to the reader.',
+        'Never quote, repeat or rephrase the user\'s words. Say each point once. No "not X, but Y" framing, no trailing explanatory fragments, no stock phrases (ozone, a beat, breath hitching, knuckles white, predatory, something older, eyes darkening). Do not reuse openings, gestures or images from recent replies.',
+        'This reply: open with ' + pickOne76(['the scene\'s natural flow', 'the scene\'s natural flow', 'something said', 'a physical reaction', 'what someone does next']) + '; end on ' + pickOne76(['wherever it lands', 'wherever it lands', 'a spoken line', 'an action', 'a small shift']) + '; their own touch: ' + pickOne76(['nothing extra', 'nothing extra', 'a small choice of their own', 'a reaction that surprises but fits them', 'a small rule of their own they bend']) + '.'
+    ].join('\n');
+}
 function moreHint() {
     // s.seen은 50개에서 멈추므로 턴 수는 따로 센다
     const turns = s.turns || 0, skip = c.freq === '두 턴마다' && turns % 2 || c.freq === '세 턴마다' && turns % 3;
@@ -2503,6 +2517,7 @@ function moreHint() {
             가끔: 'now and then',
             자주: 'often'
         }[c.contact] || 'now and then') + '.' + (sms && !s.line ? ' Texts in ' + sms + '.' : '') : '',
+        styleNote(),
         skipHint(),
         s.phoneEvent ? 'Phone to scene: right after the texts above, ' + s.phoneEvent.who + ' acts: ' + s.phoneEvent.what + '. Continue the main story from that moment as a scene in the usual style.' : '',
         ...touchLines(s, c),

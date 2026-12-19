@@ -50,6 +50,7 @@ export const defaults = {
     touch: false,
     touchRate: '가끔',
     phoneScene: true,
+    mxStyle: true,
     sideProfile: '',
     freq: '매번',
     target: 0,
