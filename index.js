@@ -1,4 +1,4 @@
-import {face,emotion,labels as moodNames,levelName,points,picker} from './mood.js?v=0600';
+import {face,emotion,labels as moodNames,levelName,points,picker,tint} from './mood.js?v=0850';
 import {checkpoint,record,deletionPlan,recount,tokenOf} from './rollback.js?v=0840';
 import {collectOpening, inferOpening, planOpening} from './opening.js?v=0840';
 import {touchTurn, touchLines, lovers, alias, undoTouch, caughtTouch, KINDS as touchKinds, josa} from './touch.js?v=0630';
@@ -233,7 +233,8 @@ function config() {
 }
 
 const themeChoices=['딸기우유','세이지','사탕','연애','메신저','기존'];
-const currentTheme=()=>c.theme==='CAI'?'메신저':themeChoices.includes(c.theme)?c.theme:'딸기우유';
+// 화면 디자인은 하나로 둔다 (테마 고르기 없음)
+const currentTheme=()=>'딸기우유';
 function themePicker(){
     return '<div class=mx-themes aria-label="미트볼 화면 스타일">'+themeChoices.map((v,i)=>
         '<button type="button" data-act="theme52:'+i+'" aria-pressed="'+(currentTheme()===v)+'"><i></i>'+(v==='기존'?'C테 원본':i===4?'CAI':v)+'</button>').join('')+'</div><small>실리태번의 테마와 내 말 다듬기 설정은 유지돼요.</small>';
@@ -714,6 +715,17 @@ function bubble57(p,who=person){
     if(!c.pixel)return text?.trim()?'<button class="mx57 thought" data-act="'+act+'">'+esc(text)+'</button>':'';
     const i=emotion(view),l=view.intensity||1;
     return '<button class="mx57 pixel" aria-label="'+(own?'내 상태':'표정')+' · '+levelName(i,l)+'" data-act="'+act+'">'+face(i,l)+'</button>';
+}
+// 상태판 기분 : 심즈 무드렛처럼 네모 타일, 누르면 카드 (기분 이름 +세기 · (이유) · 설명)
+const MOOD_SAY=['마음이 편안해요.','마음이 상대에게 쏠려 있어요.','무언가에 푹 빠져 있어요.','마음이 불편해요.','몸 상태가 신경 쓰여요.'];
+function stageMood(p,who=person){
+    const own=who<0,view=own&&s.pulse?.emotion?s.pulse:p;
+    const i=emotion(view),l=view.intensity||1,d=own?0:Number(p.delta?.mood)||0;
+    const why=own?'':String(p.why?.mood||p.why?.like||p.why?.trust||'').trim();
+    const text=String(own?(s.pulse?.thought||s.me.localThought||''):p.thought||'').trim();
+    const tile=size=>'<i class=mx-tile style="--tile:'+tint(i)+'">'+face(i,l).replace('width="24" height="24"','width="'+size+'" height="'+size+'"')+'</i>';
+    const card='<span class=mx-card>'+tile(26)+'<span><b>'+esc(levelName(i,l))+(d?' '+(d>0?'+':'')+d:'')+'</b>'+(why?'<em>('+esc(why)+')</em>':'')+'<small>'+MOOD_SAY[Math.floor(i/8)]+'</small></span></span>';
+    return '<div class="mx-moods"><button type=button class=mx-ml data-act="mood" aria-label="'+esc(levelName(i,l))+'">'+tile(20)+card+'</button></div>'+(c.thought&&text?'<button type=button class=mx-think data-act="'+(own?'self57':'thought')+'">'+esc(text)+'</button>':'');
 }
 function showAffinity60(){
     const who=$('who57'),output=$('score57'),preview=$('affinity60');
@@ -1374,7 +1386,7 @@ function home() {
     const schedule = band.split('　 ·　 ').filter(t=>t && !t.startsWith('♫ ')).join(' · ');
     const strip = (c.plan ? b('달력',schedule || '일정·약속 없음') : '') + (c.music ? b('music11','♫ '+(s.song||'추천곡 받기')) : '');
     const tape = strip ? '<div class="sp-tape mx-strip"><span>'+strip+'</span></div>' : '';
-    let body = '<div class=sp-stage style="--light:0;--glow:transparent"><div class=sp-portraits><div class=sp-fallback>' + con('stage') + '</div>' + (c.art ? '<img id=sp-art hidden alt="" data-act="thought">' : '') + '</div>' + '<div class=sp-switch>' + b('left', '‹') + b('edit', name()) + b('right', '›') + '</div>' + bubble57(p) + lt + rt + '<button id=sp-info data-act="dismiss" hidden></button></div>';
+    let body = '<div class=sp-stage style="--light:0;--glow:transparent"><div class=sp-portraits><div class=sp-fallback>' + con('stage') + '</div>' + (c.art ? '<img id=sp-art hidden alt="" data-act="thought">' : '') + '</div>' + '<div class=sp-switch>' + b('left', '‹') + b('edit', name()) + b('right', '›') + '</div>' + stageMood(p) + lt + rt + '<button id=sp-info data-act="dismiss" hidden></button></div>';
     if(c.dock===3 && c.layout){
         const idx=s.persons.indexOf(other);
         body=status61(-1,other)+(other?status61(idx,other):'');
@@ -1729,7 +1741,7 @@ function page() {
             '명조'
         ]) + toggle('답 뒤에 내 입력 접기', 'hide', c.hide)) + b('설정', '완료', true);
     case '설정':
-        return row(b('에셋', '에셋 관리'), b('번역', '번역 설정')) + '<h3>화면</h3>' + box(themePicker()+'<div class=dock60>'+['기본','세로 메뉴','상단 에셋','상단 간결'].map((n,i)=>b('dock60:'+i,n,(c.dock||0)===i)).join('')+'</div>'+row(b('face57:0','픽셀 표정',!!c.pixel),b('face57:1','속마음 말풍선',!c.pixel))+toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + b('보기', '글자 · 크기') + b('전달', 'AI 전달 내용') + b('시작', '시작 설정') + b('pause', '전체 일시 정지')) + '<h3>사용할 기능</h3>' + box(Object.entries({
+        return row(b('에셋', '에셋 관리'), b('번역', '번역 설정')) + '<h3>화면</h3>' + box('<div class=dock60>'+['기본','세로 메뉴','상단 에셋','상단 간결'].map((n,i)=>b('dock60:'+i,n,(c.dock||0)===i)).join('')+'</div>'+toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + b('보기', '글자 · 크기') + b('전달', 'AI 전달 내용') + b('시작', '시작 설정') + b('pause', '전체 일시 정지')) + '<h3>사용할 기능</h3>' + box(Object.entries({
             auto: '본편에서 상태 변화 받기',
             art: '에셋',
             multi: '등록 인물 함께 표시 · 최대 3명',
@@ -1837,7 +1849,7 @@ function render() {
     if (!activeChat) {
         pop.hidden = true;
         bar.hidden = buttons.hidden = translator.hidden = true;
-        root.innerHTML = '<div class="sp-sky"><b>설정</b><span></span>' + b('fold', '×', false, '접기') + '</div><div class="sp-content mx-welcome"><h3>화면</h3>' + box(themePicker()+toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + input('본문 크기', 'c.size', c.size, 'number')) + '<h3>대화</h3>' + box(rpPicker() + toggle('선택지 · 주사위', 'quick', c.quick) + toggle('에셋', 'art', c.art) + toggle('여러 인물 함께 표시', 'multi', c.multi)) + '<div class=mx-hello>' + con('welcome') + '<small>대화를 열면 이 자리에 인물과 장면이 표시돼요.</small></div></div>';
+        root.innerHTML = '<div class="sp-sky"><b>설정</b><span></span>' + b('fold', '×', false, '접기') + '</div><div class="sp-content mx-welcome"><h3>화면</h3>' + box(toggle('왼쪽 메뉴 · 중앙 채팅', 'layout', c.layout) + input('본문 크기', 'c.size', c.size, 'number')) + '<h3>대화</h3>' + box(rpPicker() + toggle('선택지 · 주사위', 'quick', c.quick) + toggle('에셋', 'art', c.art) + toggle('여러 인물 함께 표시', 'multi', c.multi)) + '<div class=mx-hello>' + con('welcome') + '<small>대화를 열면 이 자리에 인물과 장면이 표시돼요.</small></div></div>';
         return;
     }
     const isHome = tab === '인물';
@@ -2841,6 +2853,12 @@ async function act(e) {
         plus=false;commit();tell(s.pulse?'다음 이야기 한 번에 전달해요.':'예약을 비웠어요.');return;
     }
 
+    if (a === 'mood') {
+        const was = el.classList.contains('on');
+        root.querySelectorAll('.mx-ml.on').forEach(x => x.classList.remove('on'));
+        el.classList.toggle('on', !was);
+        return;
+    }
     if (a === 'stage') return togglePanel('relation');
     if (a === 'thought') {
         if(person<0){plus='self';editor=false;controls();return;}

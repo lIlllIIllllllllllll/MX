@@ -7,6 +7,7 @@ const groups=[
 ];
 const colors='acdccc ffd476 a4dfcf ffa265 ffa8b9 ebc371 f4ac69 9fdfd8 ffadc0 ff879a f9ba75 f5a5bc f2a2ab d1b6ec bdd87b 9db7df a2baff 90dce8 a9e4c2 ffd789 bab3ea c4cfe0 b9bacc ebb570 8ebbf6 ff8679 e8b082 c5abe2 ac9dd8 ff9c68 fea899 a8bce7 bbaece adc8e7 f9b474 a4cf9a a5daff ff8e65 a9cc75 f5c784'.split(' ');
 export const labels=groups.flatMap(g=>g.slice(1));
+export const tint=id=>'#'+(colors[id]||colors[0]);
 const scores=[55,80,72,78,74,79,76,68,80,86,78,75,47,46,38,30,66,78,65,55,42,47,39,70,30,25,38,30,24,31,37,33,35,40,35,22,39,38,30,68];
 export const levelName=(id,level)=>['','살짝 ','꽤 ','아주 '][level]+labels[id];
 export const points=(id,level)=>Math.max(0,Math.min(100,Math.round(50+(scores[id]-50)*[0,.65,1,1.45][level])));
