@@ -24,6 +24,7 @@ import {
     parse,
     apply,
     tidyState,
+    seedPerson,
     nextSecretId,
     findLeaks,
     splitSigns,
@@ -215,7 +216,7 @@ function recount59(){
         const q=next.persons[i]||next.me;
         return (s.names[i]||'나')+'　'+[...fields,'hp','mood'].map((k,j)=>p[k]===q[k]?'':labels[j]+' '+p[k]+' → '+q[k]).filter(Boolean).join(' · ');
     });
-    if(!confirm('남은 답변 '+rows.length+'개에 저장된 변화량으로 다시 계산해요. AI 호출 없음\n초기 호감·신뢰 0, 체력 80, 기분 70 기준입니다. 직접 입력한 수치와 초기 설정값은 덮어씁니다. 일정·비밀·소지품은 유지합니다.\n\n'+lines.join('\n')+'\n\n적용할까요?'))return;
+    if(!confirm('남은 답변 '+rows.length+'개에 저장된 변화량으로 다시 계산해요. AI 호출 없음\n호감·신뢰는 관계에 맞춘 시작값, 체력 80, 기분 70 기준입니다. 직접 입력한 수치와 초기 설정값은 덮어씁니다. 일정·비밀·소지품은 유지합니다.\n\n'+lines.join('\n')+'\n\n적용할까요?'))return;
     s=next;history59=rows;prev=null;note='';resetPanels();commit();
 }
 function persist() {
@@ -325,6 +326,7 @@ function load() {
     if (!saved)
         s.cash = Number(c.startCash) || 0;
     tidyState(s);
+    seedAll(true);
     history59=structuredClone(ctx().chatMetadata?.[historyKey]||[]);
     const last=ctx().chat[s.lastId];
     if(!history59.length && s.before && last && !last.is_user && s.got===tokenOf(s.lastId,last))
@@ -1051,6 +1053,32 @@ function cardOf11(who){
     const x=ctx(),low=v=>String(v||'').normalize('NFKC').trim().toLowerCase(),close=(a,b)=>!!a&&!!b&&(a===b||a.split(/\s+/).includes(b)||b.split(/\s+/).includes(a));
     const cards=x.characters||[],now=x.groupId?null:cards[x.characterId];
     return cards.find(v=>v?.name===who)||cards.find(v=>close(low(v?.name),low(who)))||(now&&s.names.indexOf(who)===0?now:null);
+}
+// 호감 · 신뢰 시작값 : 관계 이름이 없거나 낯설면 카드와 로어북에서 나와의 관계를 찾는다 (AI 호출 없음)
+let loreSeed = '';
+// 나를 가리키는 말이 든 문장만 (who를 주면 그 인물 이름도 함께 든 문장만)
+function relText(text, who = '') {
+    const me = cut(persona(), 40).toLowerCase(), first = String(who).split(/\s+/)[0].toLowerCase();
+    const mine = x => /\{\{user\}\}|<user>|당신|유저|\byou\b|\buser\b/i.test(x) || (me && x.toLowerCase().includes(me));
+    return String(text || '').split(/[.!?。\n]+/).filter(x => mine(x) && (!first || x.toLowerCase().includes(first) || /\{\{char\}\}|<char>/i.test(x))).join('. ');
+}
+function seedAll(load = false) {
+    if (!c.relations || !s.persons?.length) return false;
+    let hit = false;
+    s.persons.forEach((p, i) => {
+        if (p.seeded) return;
+        const who = s.names[i], card = cardOf11(who) || {};
+        const own = [card.description, card.personality, card.scenario, card.data?.description, card.data?.scenario].filter(Boolean).join('\n');
+        const text = [relText(own), relText(ctx().powerUserSettings?.persona_description, who), relText(loreSeed, who)].join('. ');
+        if (seedPerson(p, text)) hit = true;
+    });
+    if (load && !loreSeed && s.persons.some(p => !p.seeded)) {
+        lore11(ctx().chat.slice(-8).map(m => m?.mes || '')).then(t => {
+            loreSeed = t || ' ';
+            if (active() && seedAll()) { persist(); render(); }
+        });
+    }
+    return hit;
 }
 // 연락용 로어북 : 실리태번이 이 대화방과 최근 본편으로 켜는 항목 (AI를 부르지 않는다)
 async function lore11(lines){
@@ -1791,7 +1819,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.8.0';
+    root.dataset.version='0.8.1';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
@@ -3847,6 +3875,7 @@ function setup() {
                 apply(s,c,part,id,last);
             }
         }else apply(s, c, changes, Number(id),last);
+        seedAll();
         const touched = !replay && !view && !cont ? touchTurn(s, c) : null;
         if (!replay && !view && !cont)
             delete s.phoneEvent;
@@ -4068,3 +4097,5 @@ function mxStart() {
     }
 }
 mxStart();
+// 탭이 안 보일 때는 반복 애니메이션(흐르는 띠, 입력 중 점 등)을 멈춘다
+document.addEventListener('visibilitychange',()=>document.body.classList.toggle('mx-idle',document.hidden));

@@ -246,7 +246,8 @@ const SEEDS = [
     [/짝사랑|썸|crush|flirt/i, 35, 20],
     [/소꿉|절친|베프|단짝|오랜\s?친구|오랜\s?벗|best friend|childhood/i, 55, 55],
     [/가족|부모|어머니|아버지|엄마|아빠|누나|언니|오빠|여동생|남동생|남매|자매|형제|사촌|family|sibling|brother|sister|parent|mother|father/i, 50, 50],
-    [/친구|친한|동창|friend/i, 35, 35],
+    [/동맹|동지|선원|크루|한\s?배|일행|파트너|ally|allies|alliance|crew|comrade|nakama|partner|companion/i, 40, 45],
+    [/친구|친한|동창|friend|buddy|pal\b/i, 35, 35],
     [/주인|고용주|집사|비서|호위|경호|하인|servant|employer|butler|bodyguard|master/i, 10, 25],
     [/동료|직장|선배|후배|상사|부하|팀원|이웃|지인|아는\s?사이|룸메|하숙|반\s?친구|colleague|coworker|neighbo|acquaint|classmate|roommate/i, 15, 15],
     [/처음|낯선|초면|모르는|타인|손님|stranger|first meet/i, 0, 0]
@@ -257,12 +258,15 @@ export const seedOf = stage => {
     return hit ? {like: hit[1], trust: hit[2], mine: hit[1], faith: hit[2]} : null;
 };
 // 아직 한 번도 움직이지 않은(모두 0) 인물만 관계 이름에 맞춰 시작값을 넣는다. 한 번 정하면 다시 안 바꾼다.
-export function seedPerson(p) {
+// 관계 이름이 비었거나 낯선 말이면 카드 · 로어북에서 찾은 글(text)로 대신 본다.
+// 이미 조금(±10 이내) 움직인 값은 시작값 위에 그대로 더한다. 크게 움직였으면 손대지 않는다.
+export function seedPerson(p, text = '') {
     if (!p || p.seeded) return false;
-    if (['like','trust','mine','faith'].some(k => Number(p[k]) || 0)) { p.seeded = true; return false; }
-    const v = seedOf(p.stage);
+    const keys = ['like','trust','mine','faith'];
+    if (keys.some(k => Math.abs(Number(p[k]) || 0) > 10)) { p.seeded = true; return false; }
+    const v = seedOf(p.stage) || seedOf(text);
     if (!v) return false;
-    Object.assign(p, v);
+    for (const k of keys) p[k] = clamp(v[k] + (Number(p[k]) || 0), -100, 100);
     p.base = {...v};
     p.seeded = true;
     return true;
