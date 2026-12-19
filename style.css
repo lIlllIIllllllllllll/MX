@@ -4487,3 +4487,27 @@ body.sp-layout[data-mx-dock="3"]{
 #mx11phone .mx11err{color:#a43a5a;margin:-4px 0 6px}
 #sp-root .mx11touch{background:#fff4f7;border-left:3px solid #e07a9a;border-radius:8px;padding:7px 9px;margin:8px 0}
 #sp-root .mx11touch p{margin:4px 0}
+/* 연락 : 오른쪽에 붙는 메신저 */
+#mx11phone{inset:0 0 0 auto;margin:0;width:min(370px,100vw);height:100dvh;max-height:100dvh;border:0;border-left:3px solid #634653;border-radius:0;padding:12px 12px calc(10px + env(safe-area-inset-bottom));z-index:9999;box-shadow:-8px 0 24px #321c2a33}
+#mx11phone[open]{display:flex;flex-direction:column;gap:6px}
+#mx11phone:before{display:none}
+#mx11phone header{gap:6px;margin:0}
+#mx11phone header b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+#mx11phone .mx11log{flex:1;height:auto;min-height:0;margin:0}
+#mx11phone .mx11list{flex:1;overflow:auto;display:flex;flex-direction:column;gap:2px}
+#mx11phone .mx11row{display:flex;align-items:center;gap:10px;text-align:left;background:transparent;padding:8px 6px;border-radius:12px}
+#mx11phone .mx11row:hover{background:#f5e4eb;color:inherit}
+#mx11phone .mx11row>i{flex:none;width:38px;height:38px;border-radius:14px;background:#f5cfdd;display:grid;place-items:center;font-style:normal;font-weight:700}
+#mx11phone .mx11row>span{flex:1;min-width:0}
+#mx11phone .mx11row>span b{display:block}
+#mx11phone .mx11row>span small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mx11phone .mx11row>em,#mx11phone .mx11msg small em{font-style:normal;font-weight:700;color:#d0456f}
+#mx11phone .mx11row>em{background:#d0456f;color:white;border-radius:10px;padding:0 7px;font-size:12px}
+#mx11phone .mx11write{display:flex;gap:6px;align-items:flex-end}
+#mx11phone .mx11write textarea{flex:1;min-height:40px}
+#mx11phone .mx11plus{display:flex;gap:6px;flex-wrap:wrap}
+#mx11phone .mx11msg{position:relative}
+#mx11phone .mx11msg.rich .mx11tag{display:block;font-size:12px;margin-bottom:2px}
+#mx11phone .mx11react{position:absolute;left:-8px;bottom:-8px;font-style:normal;font-size:15px}
+#mx11phone footer{margin:0}
+@media(max-width:600px){#mx11phone{width:100vw;border-left:0}}

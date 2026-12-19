@@ -144,6 +144,7 @@ export const initial = () => ({
         false
     ],
     quiet: false,
+    talkLock: false,
     mode: 0,
     picks: [
         [],
@@ -370,6 +371,8 @@ export function prompt(s, c, ooc, pass, dice, recent) {
         out.push(c.imp === '전부' ? 'Full novel mode: the user\'s turn is direction for the story (what should happen, or a rough action or line), not final text. Write the whole scene as one continuous piece of novel prose, writing the user character as fully as anyone else (actions, speech, thoughts) true to how they have been played. Carry out the direction first, then let the story move on. Never quote or comment on the direction.' : 'Roleplay mode: the user character belongs to the reader. Never write their actions, words, thoughts or decisions; write only how the others and the world respond, and stop where the user can act.');
     if (c.cai)
         out.push('Light rewrite mode: the latest user input is the reader\'s rough note for the user character, not final text. Begin the reply with <me>…</me> holding the user character\'s turn written out in fluent novel prose, in your own wording: their actions and their spoken lines in quotation marks. Turn every line they meant to say into real dialogue in their own voice, and when the note only gives an intent (asking, refusing, teasing, agreeing), write the words they actually say for it. Keep to what they intended; add no new decisions. After </me>, write the others reacting in close novel prose. Stop before the user character acts again. No forced question.');
+    if (s.talkLock)
+        out.push('Conversation lock: keep this a dialogue scene. Stay in the current place and moment; no scene changes, time skips, new arrivals or events. Keep actions and description to brief beats between lines. Write mostly spoken lines in quick back-and-forth: react to exactly what was just said, answer the latest line first, with banter, teasing and comebacks.');
     if (c.translate && c.trWhen === '답과 함께')
         out.push('Include ' + (langEn[c.outLang] || c.outLang) + ' translation in ko below' + (c.cai ? ', using the same <me> boundary' : '') + '.');
     out.push(...secretLines(s));
@@ -388,6 +391,8 @@ export function prompt(s, c, ooc, pass, dice, recent) {
             schema.push('song:real song title and artist matching scene when no song yet or scene changes');
         schema.push('people:[{name ("user" = user character),wear,body:condition if changed' + (c.art || c.thought ? ',feel:English expression label' : '') + (c.thought ? ',thought:short (under 40 characters) Korean private thought, present non-user characters only' : '') + (c.stats ? ',hp' + (c.extra.length ? ',ex:{' + c.extra.map(x => '"' + x.n + '"').join(',') + '}' : '') : '') + (c.relations ? ',like,trust (toward user),mine,faith (user toward them) as small changes,why:short Korean reason,stage:Korean relationship word' : '') + (c.moods ? ',mood:signed change -10..10' : '') + '}]; numbers are signed changes');
     }
+    if (c.auto && c.independentPhone !== false && !s.quiet && !s.talkLock && s.rules[2] && c.contact !== '없음' && s.names.length)
+        schema.push('sms:[[character name,"text"]] only when one of these characters who is not with the user texts the user on their own right now (' + (c.contact === '자주' ? 'often' : 'now and then') + '; never someone present; texts in ' + (langEn[c.smsLang] || 'Korean') + '): ' + s.names.join(', '));
     if (c.auto && c.secretAuto)
         schema.push('secret:[keeper ("user"; "user+Name" if only those two share it),one Korean sentence,[2-4 giveaway words]] only when this reply newly establishes something deliberately hidden or shared by two; rare, never one listed');
     if (c.auto && s.secrets.some(x => x.kind === '비밀' && !x.open))
@@ -432,6 +437,7 @@ export function tidyState(s) {
     s.times ??= [];
     s.issues ??= [];
     s.routines ??= [];
+    s.talkLock ??= false;
     if (s.line && ![
             'sms',
             'call'
