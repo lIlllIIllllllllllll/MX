@@ -1087,9 +1087,7 @@ async function phonePrompt11(who,t,mode,call){
         (mode==='first'?'\nNobody asked you to write: you are reaching out to '+user+' first, right now, about something from your own day or something left hanging between you two.':'')+
         (call?'':'\nIf you would not answer right now (asleep, busy, sulking), return an empty list.')+
         '\nWrite the texts in '+lang+', in the way this character would really type in that language. No narration, no quotation marks, no name prefix.\nReturn JSON only: {"texts":["..."]}. Only if you propose a specific meeting, add "plan":["YYYY-MM-DD","HH:MM","short Korean title"].';
-    const prompt=(story?'Recent story (for context; scenes you were not in happened out of your sight):\n+story+
-':'')+'The thread:
-'+(memory11(t,who,user)||'(nothing yet)');
+    const prompt=(story?'Recent story (for context; scenes you were not in happened out of your sight):\n"""'+story+'"""\n':'')+'The thread:\n'+(memory11(t,who,user)||'(nothing yet)');
     return {systemPrompt,prompt};
 }
 async function askPanel(action){
@@ -1766,7 +1764,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.6.8';
+    root.dataset.version='0.6.9';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
