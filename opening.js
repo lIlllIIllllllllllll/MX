@@ -1,5 +1,5 @@
 // 첫 장면 분석은 사용자가 버튼을 누를 때 한 번만 실행한다.
-import {cut, clamp, addPerson, bagText, bagItem, dateOf, toMin, isUser, sameName, addEvent} from './core.js?v=0600';
+import {cut, clamp, addPerson, bagText, bagItem, dateOf, toMin, isUser, sameName, addEvent, seedPerson} from './core.js?v=0790';
 
 const short = (v,n=160) => typeof v==='string' ? v.trim().slice(0,n) : '';
 const clip = (v,n) => short(v,n).replace(/<!--\s*PETAL[\s\S]*?-->/gi,'');
@@ -124,7 +124,10 @@ export function planOpening(state, data, source, locks=new Set()){
             if(['hp','mood'].includes(k)&&v<0)continue;
             if(p[k]===v)continue;
             p[k]=v;rows.push([n+' · '+label,String(v)]);
+            if(!me&&['like','trust','mine','faith'].includes(k)){p.seeded=true;p.base={...p.base,[k]:v}}
         }
+        // 점수가 적혀 있지 않으면 관계 이름으로 시작값을 잡는다
+        if(!me&&seedPerson(p))rows.push([n+' · 호감 / 신뢰',p.like+' / '+p.trust+' (관계로 추정)']);
     }
     for(const e of list(data.events).slice(0,8)){
         if(validDay(e?.date)&&short(e.title)&&e.date>=dateOf(next.now)){

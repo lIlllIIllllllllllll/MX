@@ -1,6 +1,6 @@
 import {face,emotion,labels as moodNames,levelName,points,picker} from './mood.js?v=0600';
-import {checkpoint,record,deletionPlan,recount,tokenOf} from './rollback.js?v=0600';
-import {collectOpening, inferOpening, planOpening} from './opening.js?v=0600';
+import {checkpoint,record,deletionPlan,recount,tokenOf} from './rollback.js?v=0790';
+import {collectOpening, inferOpening, planOpening} from './opening.js?v=0790';
 import {touchTurn, touchLines, lovers, alias, undoTouch, caughtTouch, KINDS as touchKinds, josa} from './touch.js?v=0630';
 // 미트볼 X · 화면과 실리태번 연결
 // core.js : 상태, 비밀, AI에 보낼 지시문, 답에서 변화 읽기 / time.js : 날짜와 시간 계산
@@ -42,7 +42,7 @@ import {
     stripPetal,
     logCash,
     petalBlocks
-} from './core.js?v=0602';
+} from './core.js?v=0790';
 import {
     DAY,
     clockOf as fmt,
@@ -1791,7 +1791,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.7.9';
+    root.dataset.version='0.8.0';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;

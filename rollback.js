@@ -1,4 +1,4 @@
-import {initial,apply,parse,petalBlocks,isUser,stats,fields} from './core.js?v=0600';
+import {initial,apply,parse,petalBlocks,isUser,stats,fields} from './core.js?v=0790';
 
 export const tokenOf=(id,m)=>id+'/'+Array.from(m.mes||'').reduce((n,x)=>Math.imul(n^x.charCodeAt(0),16777619),-2128831035);
 const stamp=m=>String(m.send_date??'');
@@ -47,7 +47,7 @@ export function recount(state,chat,c,user){
     const keys=['hp','mood',...fields];
     for(const p of [next.me,...next.persons]){
         const empty=stats();
-        for(const k of keys)p[k]=empty[k];
+        for(const k of keys)p[k]=p.base?.[k]??empty[k];
         Object.assign(p,{delta:{},reported:[],why:{},thought:'',feel:'neutral'});
     }
     delete next.before;

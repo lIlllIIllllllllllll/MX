@@ -236,6 +236,37 @@ export const fields = [
 ];
 export const clamp = (n, min, max) => Math.min(max, Math.max(min, Number(n) || 0));
 export const cut = (s, n = 60) => typeof s === 'string' ? s.trim().slice(0, n) : '';
+// 처음 만난 인물의 호감 · 신뢰를 관계 이름으로 한 번만 정한다 (AI 호출 없음). 순서가 중요하다: 좁은 것부터.
+const SEEDS = [
+    [/^적$|원수|적대|앙숙|철천지|enem|hostile|nemesis/i, -40, -40],
+    [/라이벌|경쟁자|rival/i, -5, 10],
+    [/전\s?(남친|여친|남자\s?친구|여자\s?친구|애인|연인|남편|아내)|헤어진|이혼|\bex\b|former (lover|partner)/i, 10, -10],
+    [/부부|배우자|남편|아내|결혼|약혼|married|spouse|husband|wife|fianc/i, 75, 70],
+    [/연인|애인|사귀|커플|남친|여친|남자\s?친구|여자\s?친구|lover|dating|boyfriend|girlfriend/i, 65, 55],
+    [/짝사랑|썸|crush|flirt/i, 35, 20],
+    [/소꿉|절친|베프|단짝|오랜\s?친구|오랜\s?벗|best friend|childhood/i, 55, 55],
+    [/가족|부모|어머니|아버지|엄마|아빠|누나|언니|오빠|여동생|남동생|남매|자매|형제|사촌|family|sibling|brother|sister|parent|mother|father/i, 50, 50],
+    [/친구|친한|동창|friend/i, 35, 35],
+    [/주인|고용주|집사|비서|호위|경호|하인|servant|employer|butler|bodyguard|master/i, 10, 25],
+    [/동료|직장|선배|후배|상사|부하|팀원|이웃|지인|아는\s?사이|룸메|하숙|반\s?친구|colleague|coworker|neighbo|acquaint|classmate|roommate/i, 15, 15],
+    [/처음|낯선|초면|모르는|타인|손님|stranger|first meet/i, 0, 0]
+];
+export const seedOf = stage => {
+    const t = String(stage ?? '');
+    const hit = t && SEEDS.find(([re]) => re.test(t));
+    return hit ? {like: hit[1], trust: hit[2], mine: hit[1], faith: hit[2]} : null;
+};
+// 아직 한 번도 움직이지 않은(모두 0) 인물만 관계 이름에 맞춰 시작값을 넣는다. 한 번 정하면 다시 안 바꾼다.
+export function seedPerson(p) {
+    if (!p || p.seeded) return false;
+    if (['like','trust','mine','faith'].some(k => Number(p[k]) || 0)) { p.seeded = true; return false; }
+    const v = seedOf(p.stage);
+    if (!v) return false;
+    Object.assign(p, v);
+    p.base = {...v};
+    p.seeded = true;
+    return true;
+}
 // 기분 = 바탕 기분 + 지금 남아 있는 감정들의 점수 (감정이 끝나면 바탕으로 돌아온다)
 export const moodOf = p => clamp(Math.round(Number(p.mood)||0),0,100);
 // 가방 한 줄 : '이름 · 설명 × 수량'
@@ -383,6 +414,7 @@ export function prompt(s, c, ooc, pass, dice, recent) {
     if (c.auto) {
         const required = [...c.stats ? ['hp'] : [], ...c.relations ? fields : []];
         if (required.length) out.push('PETAL: for each present non-user character include people with exact name and ALL numeric deltas ' + required.join(',') + ' every turn (0 when unchanged, never totals). Give why for any change.');
+        if (c.relations) out.push('Affection and trust run -100 to 100 and move slowly and honestly. Most turns 0; an ordinary kind or rude moment ±1 to 2; a moment that really lands ±3 to 5; only rare turning points (a confession, a betrayal, a rescue) up to ±10. They fall as readily as they rise: rudeness, broken promises, pushing boundaries or ignoring them all cost. No sycophancy: liking the user is never the default, and charm, flattery or persistence alone earn nothing. Affection and trust move separately; someone can like the user and still not trust them. Keep stage consistent with the numbers.');
 
         out.push('Use Korean for weather and place (transliterate proper names), clothing and body even if the story is in another language.');
         schema.push('minutes:number of minutes that passed in this reply, required every reply (talk takes a few minutes, travel or tasks longer; not plans or flashbacks)' + (c.step ? '' : ' or jump:[days later,"HH:MM"] if the scene skips ahead') + ',place,weather (both in Korean)');
@@ -392,7 +424,7 @@ export function prompt(s, c, ooc, pass, dice, recent) {
             schema.push('cash:signed change to the user\'s own money only,item:[Korean name,qty change] only for things the user character gains or loses (several: [[…],[…]]); never other characters\' money or belongings');
         if (c.music)
             schema.push('song:real song title and artist matching scene when no song yet or scene changes');
-        schema.push('people:[{name ("user" = user character),wear,body:condition if changed' + (c.art || c.thought ? ',feel:English expression label' : '') + (c.thought ? ',thought:short (under 40 characters) Korean private thought, present non-user characters only' : '') + (c.stats ? ',hp' + (c.extra.length ? ',ex:{' + c.extra.map(x => '"' + x.n + '"').join(',') + '}' : '') : '') + (c.relations ? ',like,trust (toward user),mine,faith (user toward them) as small changes,why:short Korean reason,stage:Korean relationship word' : '') + (c.moods ? ',mood:signed change -10..10' : '') + '}]; numbers are signed changes');
+        schema.push('people:[{name ("user" = user character),wear,body:condition if changed' + (c.art || c.thought ? ',feel:English expression label' : '') + (c.thought ? ',thought:short (under 40 characters) Korean private thought, present non-user characters only' : '') + (c.stats ? ',hp' + (c.extra.length ? ',ex:{' + c.extra.map(x => '"' + x.n + '"').join(',') + '}' : '') : '') + (c.relations ? ',like,trust (their feelings toward user),mine,faith (user toward them, only from what the user\'s own lines and actions show) as signed changes,why:short Korean reason,stage:Korean relationship word (required when a character first appears, then only when it truly changes)' : '') + (c.moods ? ',mood:signed change -10..10' : '') + '}]; numbers are signed changes');
     }
     if (c.auto && c.independentPhone !== false && !s.quiet && !s.talkLock && s.rules[2] && c.contact !== '없음' && s.names.length)
         schema.push('sms:[[character name,"text"]] only when one of these characters who is not with the user texts the user on their own right now (' + (c.contact === '자주' ? 'often' : 'now and then') + '; never someone present; texts in ' + (langEn[c.smsLang] || 'Korean') + '): ' + s.names.join(', '));
@@ -436,6 +468,7 @@ export function tidyState(s) {
         p.delta ??= {};
         delete p.effects;
     }
+    s.persons.forEach(p => seedPerson(p));
     s.turns ??= s.seen?.length || 0;
     s.times ??= [];
     s.issues ??= [];
@@ -793,7 +826,7 @@ export function personChanges(people){
         const x={...prev,...raw};
         for(const [k,aliases] of Object.entries({like:['like','affection','likeDelta','호감','호감도'],trust:['trust','trustDelta','신뢰','신뢰도'],mine:['mine','mineDelta'],faith:['faith','faithDelta'],hp:['hp','hpDelta','체력']})){
             const candidates=[raw,raw.delta,raw.stats,raw.relations].flatMap(o=>aliases.map(a=>o?.[a]));
-            const value=candidates.map(v=>num(typeof v==='string'?v.replace('−','-').replace(/^±0$/,'0'):v?.delta??v)).find(Number.isFinite);
+            const value=candidates.map(v=>num(typeof v==='string'?v.replace(/[−–]/g,'-').replace(/^±0$/,'0'):v?.delta??v)).find(Number.isFinite);
             if(value!==undefined)x[k]=value;
             else if(Number.isFinite(prev[k]))x[k]=prev[k];
             else delete x[k];
@@ -911,7 +944,8 @@ export function apply(s, c, d, at = null, input='') {
         delete p.effects;
     }
     const rate = v => v === '느리게' || v === '천천히' ? 0.5 : v === '빠르게' ? 1.5 : 1;
-    const scale = (v,r) => Math.sign(v)*Math.round(Math.abs(clamp(v,-20,20))*rate(r));
+    const scale = (v,r,cap=20) => Math.sign(v)*Math.round(Math.abs(clamp(v,-cap,cap))*rate(r));
+    const done = new Set();
     for (const x of personChanges(d.people).slice(0,12)) {
 
         if (!x || !cut(String(x.name ?? '')))
@@ -922,7 +956,7 @@ export function apply(s, c, d, at = null, input='') {
         const p = n === '나' ? s.me : s.persons[s.names.indexOf(n)];
         if (!p)
             continue;
-        p.reported = [...new Set([...p.reported,...['hp',...fields].filter(k=>Number.isFinite(x[k]))])];
+        p.reported = [...new Set([...(p.reported||[]),...['hp',...fields].filter(k=>Number.isFinite(x[k]))])];
         const stage = p.stage;
         for (const k of [
                 'wear',
@@ -936,13 +970,21 @@ export function apply(s, c, d, at = null, input='') {
         // 사귀기 시작하면 기념일을 그날로 잡는다
         if (n !== '나' && p.stage !== stage && !p.since && /연인|사귀|커플|부부|결혼|약혼|lover|dating|couple|married/i.test(p.stage))
             p.since = dateOf(s.now);
+        if (n !== '나' && c.relations) seedPerson(p);
+        // 이름을 조금 다르게 적어 같은 사람이 두 줄로 와도 수치는 한 번만
+        if (done.has(p)) continue;
+        done.add(p);
         for (const k of [
                 ...c.stats ? ['hp'] : [],
                 ...c.relations ? fields : []
             ])
             if (Number.isFinite(num(x[k])) && num(x[k])) {
-                const old = p[k];
-                p[k] = clamp(old + scale(num(x[k]),fields.includes(k) ? c.difficulty : c.speed), fields.includes(k) ? -100 : 0, 100);
+                const old = p[k], rel = fields.includes(k);
+                let v = num(x[k]);
+                // 변화 대신 합계를 적은 경우(지금 값 근처의 큰 수)는 차이만 반영한다
+                if (rel && Math.abs(v) > 20 && Math.abs(v - old) <= 10) v = v - old;
+                if (!v) continue;
+                p[k] = clamp(old + scale(v, rel ? c.difficulty : c.speed, rel ? 10 : 20), rel ? -100 : 0, 100);
                 p.delta[k] = p[k] - old;
                 p.why[k] = cut(x.why) || '이유 미제공';
             }
