@@ -1,5 +1,5 @@
 // 첫 장면 분석은 사용자가 버튼을 누를 때 한 번만 실행한다.
-import {cut, clamp, addPerson, bagText, bagItem, dateOf, toMin, isUser, sameName, addEvent, seedPerson} from './core.js?v=0830';
+import {cut, clamp, addPerson, bagText, bagItem, dateOf, toMin, isUser, sameName, addEvent, seedPerson} from './core.js?v=0840';
 
 const short = (v,n=160) => typeof v==='string' ? v.trim().slice(0,n) : '';
 const clip = (v,n) => short(v,n).replace(/<!--\s*PETAL[\s\S]*?-->/gi,'');

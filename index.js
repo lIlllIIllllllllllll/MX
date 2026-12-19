@@ -1,6 +1,6 @@
 import {face,emotion,labels as moodNames,levelName,points,picker} from './mood.js?v=0600';
-import {checkpoint,record,deletionPlan,recount,tokenOf} from './rollback.js?v=0830';
-import {collectOpening, inferOpening, planOpening} from './opening.js?v=0830';
+import {checkpoint,record,deletionPlan,recount,tokenOf} from './rollback.js?v=0840';
+import {collectOpening, inferOpening, planOpening} from './opening.js?v=0840';
 import {touchTurn, touchLines, lovers, alias, undoTouch, caughtTouch, KINDS as touchKinds, josa} from './touch.js?v=0630';
 // 미트볼 X · 화면과 실리태번 연결
 // core.js : 상태, 비밀, AI에 보낼 지시문, 답에서 변화 읽기 / time.js : 날짜와 시간 계산
@@ -43,7 +43,7 @@ import {
     stripPetal,
     logCash,
     petalBlocks
-} from './core.js?v=0830';
+} from './core.js?v=0840';
 import {
     DAY,
     clockOf as fmt,
@@ -1821,7 +1821,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.8.3';
+    root.dataset.version='0.8.4';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
@@ -3677,7 +3677,7 @@ function decorate(wait = 0) {
 // ── 시작 ──
 // 함께 주는 '미트볼 X 세트' 프리셋을 실리태번에 저장된 것과 맞춘다. 판이 바뀌었을 때 한 번만, 그 프리셋만 덮어쓴다.
 // 다른 프리셋은 건드리지 않고, 고른 프리셋도 바꾸지 않는다. 지금 그 프리셋을 쓰고 있으면 다시 불러와 바로 반영한다.
-const PRESET_NAME = '미트볼 X 세트', PRESET_REV = '0.7.7';
+const PRESET_NAME = '미트볼 X 세트', PRESET_REV = '0.8.4';
 async function syncPreset() {
     try {
         if (c.presetRev === PRESET_REV) return;
