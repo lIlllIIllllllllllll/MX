@@ -751,7 +751,7 @@ function inline(){
         html=pet('box')+'<div class=mx11grid>'+all.map((v,i)=>'<button data-act="pick11:'+i+'" class="'+(idx===i?'active':'')+'"><strong>'+(/열쇠|key/i.test(v.n)?'⚿':/음료|차$|커피|coffee/i.test(v.n)?'☕':/책|book/i.test(v.n)?'📖':/약|붕대|거즈/.test(v.n)?'✚':/옷|셔츠|코트/.test(v.n)?'👕':'📦')+'</strong>'+esc(v.n)+' ×'+v.q+'</button>').join('')+'</div>'+(it?mxLine(it.n,it.d||'설명 없음')+row(b('plusItem:'+idx,'＋'),b('drop:'+idx,it.q>1?'−':'제거')):'가방이 비어 있어요.')+row('<input id=sp-item maxlength=60 placeholder="물건 이름 · 설명"><input type=number id=sp-num min=1 value=1 aria-label="수량">',b('additem','추가'));break;
     }
     // 지갑 · 가방 · 차림새는 어느 인물을 보고 있든 언제나 내 것
-    case 'wear':html=partsPanel(s.me,false,'me.');break;
+    case 'wear':html=partsPanel(s.me,false,'me.')+b('health','몸 상태');break;
     case 'health':
         html=partsPanel(p,true)+(c.moods?mxLine(c.labels[1],moodOf(p,s.now))+mxMeter(moodOf(p,s.now),'#619ec7'):'')+b('edit','세부 수치 수정');break;
     case 'relation':
@@ -1351,7 +1351,7 @@ function home() {
         const idx=s.persons.indexOf(other);
         body=status61(-1,other)+(other?status61(idx,other):'');
     }
-    return tape + body + '<div class=sp-pockets>' + (c.money ? ib('wallet', 'wallet', '지갑' + (unit52() !== '원' && rate52() > 1 ? ' · 약 ' + Math.round(s.cash * rate52()).toLocaleString() + '원' : ''), s.cash.toLocaleString() + unit52()) + ib('bag', 'bag', '가방', '가방' + (s.bag.length ? ' ' + s.bag.length : '')) : '') + ib('wear', 'wear', '내 차림새', '차림새') + '<button type=button data-act=self57 title="속마음 · 기분 · 호감">'+(s.pulse?'♥':'♡')+' 내 상태</button><button type=button data-act=note title="작가 노트 · 장면 지시">📝 지시</button>' + (c.assistant ? '<button type=button data-act=cat title="도우미">' + con('pocket', 'mx-cat') + '</button>' : '') + '</div><div id=sp-inline>' + inline() + '</div>';
+    return tape + body + '<div class=sp-pockets>' + (c.money ? ib('wallet', 'wallet', '지갑' + (unit52() !== '원' && rate52() > 1 ? ' · 약 ' + Math.round(s.cash * rate52()).toLocaleString() + '원' : ''), s.cash.toLocaleString() + unit52()) + ib('bag', 'bag', '가방', '가방' + (s.bag.length ? ' ' + s.bag.length : '')) : '') + ib('wear', 'wear', '내 차림새', '차림새') + (c.assistant ? '<button type=button data-act=cat title="도우미">' + con('pocket', 'mx-cat') + '</button>' : '') + '</div><div id=sp-inline>' + inline() + '</div>';
 }
 
 function walletSettings() {
@@ -1781,7 +1781,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.7.3';
+    root.dataset.version='0.7.4';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
@@ -2521,20 +2521,6 @@ function notePopup() {
     pop.classList.toggle('mx-plusmenu', plus===true);
     if (pop.hidden)
         return;
-    // 내 상태 · 지시 · 시간 넘기기는 오른쪽 판의 지갑 · 가방 줄 밑에 띄운다 (판이 보일 때, 휴대폰 폭이 아닐 때)
-    const side = (plus==='self' || plus==='skip' || editor) && !root.hidden && innerWidth > 720 ? root.getBoundingClientRect() : null;
-    pop.classList.toggle('mx-side', !!(side && side.width > 200));
-    if (side && side.width > 200) {
-        const pk = root.querySelector('.sp-pockets')?.getBoundingClientRect();
-        const top = Math.max(side.top, pk && pk.bottom > side.top && pk.bottom < side.bottom - 160 ? pk.bottom : side.top) + 6;
-        Object.assign(pop.style, {
-            left: side.left + 4 + 'px',
-            width: side.width - 8 + 'px',
-            top: top + 'px',
-            maxHeight: Math.max(160, Math.min(side.bottom, innerHeight) - top - 6) + 'px'
-        });
-        return;
-    }
     const r = $('send_form').getBoundingClientRect();
     // ＋ 메뉴는 ＋ 위, 주사위 · 선택지 줄을 가리지 않게 그 위에 띄운다
     const anchor = plus===true ? buttons.querySelector('[data-act="plus"]')?.getBoundingClientRect() : null;
