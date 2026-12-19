@@ -1781,7 +1781,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.7.7';
+    root.dataset.version='0.7.8';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
@@ -3615,12 +3615,35 @@ function decorate(wait = 0) {
 }
 
 // ── 시작 ──
+// 함께 주는 '미트볼 X 세트' 프리셋을 실리태번에 저장된 것과 맞춘다. 판이 바뀌었을 때 한 번만, 그 프리셋만 덮어쓴다.
+// 다른 프리셋은 건드리지 않고, 고른 프리셋도 바꾸지 않는다. 지금 그 프리셋을 쓰고 있으면 다시 불러와 바로 반영한다.
+const PRESET_NAME = '미트볼 X 세트', PRESET_REV = '0.7.7';
+async function syncPreset() {
+    try {
+        if (c.presetRev === PRESET_REV) return;
+        const pm = ctx().getPresetManager?.('openai');
+        if (!pm?.savePreset) return;
+        const r = await fetch(fileURL('presets/' + PRESET_NAME + '.json'), { cache: 'no-store' });
+        if (!r.ok) return;
+        const data = await r.json();
+        if (!Array.isArray(data?.prompts)) return;
+        await pm.savePreset(PRESET_NAME, data);
+        if (pm.getSelectedPresetName?.() === PRESET_NAME) {
+            const value = pm.findPreset?.(PRESET_NAME);
+            if (value != null) pm.selectPreset?.(value);
+        }
+        c.presetRev = PRESET_REV;
+        config();
+        tell('미트볼 X 세트 프리셋을 새 버전으로 맞춰 뒀어요');
+    } catch {}
+}
 function setup() {
     if (started)
         return;
     started = true;
     document.body.append(root, handle, pop);
     setTimeout(checkTwins, 2500);
+    setTimeout(syncPreset, 4000);
     ($('extensions_settings2') || $('extensions_settings'))?.append(gear);
     for (const node of [
             root,
