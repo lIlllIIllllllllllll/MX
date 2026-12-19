@@ -858,12 +858,22 @@ function kind11(text){
     return m?{k:KIND11[m[1].toLowerCase()]||KIND11[m[1]],body:m[2]}:null;
 }
 const preview11=m=>{const x=kind11(m.text);return x?x.sticker?'(이모티콘) '+x.sticker[1]:x.k[0]+' '+(x.k[1]==='송금'?x.body:x.k[1]):m.text};
+// 말풍선 : 누르면 아래에 고치기 · 지우기 · 다시 받기 · 복사 줄이 열린다. '여러 개 지우기'에서는 눌러서 고른다
 function bubble11(m,i,log,fresh){
     const x=kind11(m.text),answered=m.me&&log.slice(i+1).some(v=>!v.me),last=i===log.length-1;
-    if(x?.sticker)return '<div class="mx11msg mx11sticker '+(m.me?'out':'')+(fresh?' new':'')+'"'+(!tray.pending&&(m.me||last)?(m.me?' data-act="del11:'+i+'" title="눌러서 지우기"':' data-act="redo11" title="눌러서 다시 받기"'):'')+'><img alt="'+esc(x.sticker[1])+'" src="'+esc(fileURL(x.sticker[3]+'.webp'))+'" draggable="false"><small>'+(m.me&&!answered&&!m.read?'<em>1</em> ':'')+esc(m.t!=null?fmt(m.t):'')+'</small></div>';
-    const body=x?'<b class=mx11tag>'+x.k[0]+' '+esc(x.k[1])+'</b>'+(x.body?esc(x.k[1]==='송금'?Number(String(x.body).replace(/\D/g,'')).toLocaleString()+unit52():x.body):''):esc(m.text);
-    const act=!tray.pending&&(m.me?' data-act="del11:'+i+'" title="눌러서 지우기"':last?' data-act="redo11" title="눌러서 다시 받기"':'');
-    return '<div class="mx11msg '+(m.me?'out':'')+(x?' rich':'')+(fresh?' new':'')+'"'+act+'>'+body+(m.react?'<i class=mx11react>'+esc(m.react)+'</i>':'')+'<small>'+(m.me&&!answered&&!m.read?'<em>1</em> ':'')+esc(m.t!=null?fmt(m.t):String(m.at||'').slice(11))+(m.call?' · 통화':'')+(m.me&&m.read&&!answered?' · 읽음':'')+(m.story?' · 본편':'')+'</small></div>'+(m.plan?'<div class=mx11invite>'+esc(m.plan.join(' · '))+b('accept11:'+i,m.accepted?'달력 보기':'약속 수락')+'</div>':'');
+    const picking=Array.isArray(tray.pick11),picked=picking&&tray.pick11.includes(i);
+    const act=tray.pending?'':picking?' data-act="pick11:'+i+'"':' data-act="sel11:'+i+'"';
+    const cls='mx11msg '+(m.me?'out':'')+(x?.sticker?' mx11sticker':x?' rich':'')+(fresh?' new':'')+(picked?' picked':'')+(tray.sel11===i?' chosen':'');
+    const stamp='<small>'+(m.me&&!answered&&!m.read?'<em>1</em> ':'')+esc(m.t!=null?fmt(m.t):String(m.at||'').slice(11))+(m.call?' · 통화':'')+(m.me&&m.read&&!answered?' · 읽음':'')+(m.story?' · 본편':'')+(m.edited?' · 고침':'')+'</small>';
+    let html;
+    if(tray.edit11===i)html='<div class="mx11msg mx11editing '+(m.me?'out':'')+'"><textarea data-edit11 rows=3 maxlength=900>'+esc(m.text)+'</textarea><div>'+b('save11:'+i,'저장')+b('cancel11','취소')+'</div></div>';
+    else if(x?.sticker)html='<div class="'+cls+'"'+act+'><img alt="'+esc(x.sticker[1])+'" src="'+esc(fileURL(x.sticker[3]+'.webp'))+'" draggable="false">'+stamp+'</div>';
+    else{
+        const body=x?'<b class=mx11tag>'+x.k[0]+' '+esc(x.k[1])+'</b>'+(x.body?esc(x.k[1]==='송금'?Number(String(x.body).replace(/\D/g,'')).toLocaleString()+unit52():x.body):''):esc(m.text);
+        html='<div class="'+cls+'"'+act+'>'+body+(m.react?'<i class=mx11react>'+esc(m.react)+'</i>':'')+stamp+'</div>';
+    }
+    const tools=tray.sel11===i&&tray.edit11!==i&&!picking?'<div class="mx11tools '+(m.me?'out':'')+'">'+(x?.sticker?'':b('edit11:'+i,'고치기'))+b('del11:'+i,'지우기')+(!m.me&&last?b('redo11','다시 받기'):'')+(x?.sticker?'':b('copy11:'+i,'복사'))+b('pickstart11:'+i,'여러 개')+'</div>':'';
+    return html+tools+(m.plan?'<div class=mx11invite>'+esc(m.plan.join(' · '))+b('accept11:'+i,m.accepted?'달력 보기':'약속 수락')+'</div>':'');
 }
 function listView11(){
     const rows=s.names.map((n,i)=>{
@@ -886,13 +896,13 @@ function chatView11(){
     tray.seen11[n]=t.log.length;
     const waiting=last?.me&&!last.read;
     const plus=tray.plus11==='sticker'?'<div class=mx11stickers>'+STICKERS.map(v=>'<button type=button data-act="stk11:'+v[0]+'" title="'+esc(v[1])+'"><img alt="'+esc(v[1])+'" src="'+esc(fileURL(v[3]+'.webp'))+'" draggable="false"></button>').join('')+'</div>':tray.plus11?'<div class=mx11plus>'+b('att11:sticker','🌸 이모티콘')+b('att11:photo','📷 사진')+b('att11:location','📍 위치')+(c.money?b('att11:money','💸 송금'):'')+'</div>':'';
-    return '<header>'+(s.names.length>1?b('list11','‹',false,'목록'):'')+'<b data-act="nick11" title="눌러서 이름 바꾸기">'+esc(shown11(n))+'</b>'+b('call11',tray.call?'통화 끝':'📞',tray.call,'통화')+b('exit11','×',false,'닫기')+'</header><div class=mx11log>'+(history||'<small>아직 주고받은 연락이 없어요.</small>')+(tray.pending?'<p class=mx11typing>'+esc(shown11(n))+' 입력 중…</p>':'')+'</div>'+(tray.err11?'<small class=mx11err>'+esc(tray.err11)+'</small>':'')+plus+'<div class=mx11write>'+(tray.call?'':b('plus11','＋',tray.plus11,'사진 · 위치 · 송금'))+'<textarea maxlength=1200 rows=2 placeholder="'+(tray.call?'할 말':'메시지')+'"></textarea>'+b('send11',tray.pending?'…':'보내기')+'</div><footer>'+b(waiting?'reply11':'first11',waiting?'답장 받기':'먼저 연락 받기')+'<small>보낼 때마다 AI 1회</small></footer>';
+    return '<header>'+(s.names.length>1?b('list11','‹',false,'목록'):'')+'<b data-act="nick11" title="눌러서 이름 바꾸기">'+esc(shown11(n))+'</b>'+b('style11','말투',!!tray.style11||!!t.style,'문자 말투 메모')+b('call11',tray.call?'통화 끝':'📞',tray.call,'통화')+b('exit11','×',false,'닫기')+'</header>'+(tray.style11?'<textarea class=mx11style data-style11 maxlength=600 rows=3 placeholder="이 인물이 문자할 때 말투 (비우면 캐릭터 카드를 따라요)&#10;예) 반말, 짧게 끊어 말함, 걱정되면 오히려 퉁명스러움">'+esc(t.style||'')+'</textarea><textarea class=mx11style data-sum11 maxlength=400 rows=2 placeholder="이 인물이 꼭 기억할 것 (오래된 문자 대신)&#10;예) 지난주에 크게 싸우고 아직 화해 안 함">'+esc(t.sum||'')+'</textarea>':'')+(Array.isArray(tray.pick11)?'<div class=mx11pickbar><span>'+tray.pick11.length+'개 골랐어요</span>'+b('pickdel11','지우기')+b('pickx11','취소')+'</div>':'')+'<div class=mx11log>'+(history||'<small>아직 주고받은 연락이 없어요.</small>')+(tray.pending?'<p class=mx11typing>'+esc(shown11(n))+' 입력 중…</p>':'')+'</div>'+(tray.err11?'<small class=mx11err>'+esc(tray.err11)+'</small>':'')+plus+'<div class=mx11write>'+(tray.call?'':b('plus11','＋',tray.plus11,'사진 · 위치 · 송금'))+'<textarea maxlength=1200 rows=2 placeholder="'+(tray.call?'할 말':'메시지')+'"></textarea>'+b('send11',tray.pending?'…':'보내기')+'</div><footer>'+b(waiting?'reply11':'first11',waiting?'답장 받기':'먼저 연락 받기')+'<small>보낼 때마다 AI 1회</small></footer>';
 }
 function showPhone(screen){
     if(!active()||!s.names.length)return tell('장면에서 인물을 먼저 추가해 주세요.');
     if(screen)tray.screen=screen;
     phoneBox.innerHTML=tray.screen==='list'?listView11():chatView11();
-    const area=phoneBox.querySelector('textarea');
+    const area=phoneBox.querySelector('.mx11write textarea');
     if(area)area.value=thread11(s.names[tray.who]||s.names[0]).draft;
     if(!phoneBox.open)phoneBox.show();
     const log=phoneBox.querySelector('.mx11log');
@@ -905,13 +915,24 @@ function openPhone(){
     showPhone(s.names.length>1&&(unread11()>t.unread||!t.log.length&&unread11())?'list':s.names.length>1&&!t.log.length?'list':'chat');
 }
 phoneBox.addEventListener('input',e=>{
+    if(active()&&e.target.matches('[data-sum11]')){
+        thread11(s.names[tray.who]||s.names[0]).sum=e.target.value.slice(0,400);
+        ctx().saveMetadataDebounced();
+        return;
+    }
+    if(active()&&e.target.matches('[data-edit11]'))return;
+    if(active()&&e.target.matches('[data-style11]')){
+        thread11(s.names[tray.who]||s.names[0]).style=e.target.value.slice(0,600);
+        ctx().saveMetadataDebounced();
+        return;
+    }
     if(active()&&e.target.matches('textarea')){
         thread11(s.names[tray.who]||s.names[0]).draft=e.target.value;
         ctx().saveMetadataDebounced();
     }
 });
 phoneBox.addEventListener('keydown',e=>{
-    if(e.target.matches('textarea')&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();askPanel('send11')}
+    if(e.target.matches('.mx11write textarea')&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();askPanel('send11')}
 });
 function push11(t,m){t.log.push({at:dateOf(s.now)+' '+fmt(s.now),t:s.now,turn:s.turns||0,...m});ctx().saveMetadataDebounced()}
 phoneBox.addEventListener('click',e=>{
@@ -920,9 +941,10 @@ phoneBox.addEventListener('click',e=>{
     if(!active()||a==='exit11')return phoneBox.close();
     const n=s.names[tray.who]||s.names[0],t=thread11(n);
     if(a==='list11'){tray.call=false;tray.plus11=false;showPhone('list')}
-    if(a==='who11'){tray.who=Number(k);tray.call=false;tray.plus11=false;tray.err11='';showPhone('chat')}
+    if(a==='who11'){tray.who=Number(k);tray.call=false;tray.plus11=false;tray.err11='';tray.sel11=tray.edit11=tray.pick11=null;showPhone('chat')}
     if(a==='call11'){tray.call=!tray.call;showPhone()}
     if(a==='plus11'){tray.plus11=!tray.plus11;showPhone()}
+    if(a==='style11'){tray.style11=!tray.style11;showPhone();if(tray.style11)phoneBox.querySelector('[data-style11]')?.focus()}
     if(a==='nick11'){
         const v=prompt('연락처에 보일 이름 (비우면 원래 이름)',t.nick||'');
         if(v!=null){t.nick=cut(v,30);ctx().saveMetadataDebounced();showPhone()}
@@ -945,8 +967,25 @@ phoneBox.addEventListener('click',e=>{
         tray.plus11=false;showPhone();
     }
     if(['first11','send11','reply11'].includes(a))askPanel(a);
-    if(a==='redo11'&&!tray.pending&&confirm('이 답을 지우고 다시 받을까요? · AI 1회'))askPanel('redo11');
-    if(a==='del11'&&!tray.pending&&t.log[Number(k)]?.me&&confirm('이 메시지를 지울까요?')){t.log.splice(Number(k),1);ctx().saveMetadataDebounced();showPhone()}
+    if(a==='sel11'){tray.sel11=tray.sel11===Number(k)?null:Number(k);tray.edit11=null;return showPhone()}
+    if(a==='redo11'&&!tray.pending){tray.sel11=null;askPanel('redo11')}
+    if(a==='del11'&&!tray.pending&&t.log[Number(k)]){t.log.splice(Number(k),1);tray.sel11=null;tray.seen11[n]=t.log.length;ctx().saveMetadataDebounced();showPhone()}
+    if(a==='edit11'){tray.edit11=Number(k);tray.sel11=null;showPhone();const ta=phoneBox.querySelector('[data-edit11]');ta?.focus();ta?.setSelectionRange(ta.value.length,ta.value.length)}
+    if(a==='save11'){
+        const m=t.log[Number(k)],v=cut(phoneBox.querySelector('[data-edit11]')?.value||'',900);
+        if(m&&v&&v!==m.text){m.text=v;m.edited=true;ctx().saveMetadataDebounced()}
+        tray.edit11=null;showPhone();
+    }
+    if(a==='cancel11'){tray.edit11=null;showPhone()}
+    if(a==='copy11'){const m=t.log[Number(k)];if(m)navigator.clipboard?.writeText(m.text).then(()=>tell('복사했어요'),()=>{});tray.sel11=null;showPhone()}
+    if(a==='pickstart11'){tray.pick11=[Number(k)];tray.sel11=null;showPhone()}
+    if(a==='pick11'){const j=Number(k),p=tray.pick11||[];tray.pick11=p.includes(j)?p.filter(v=>v!==j):[...p,j];showPhone()}
+    if(a==='pickx11'){tray.pick11=null;showPhone()}
+    if(a==='pickdel11'&&!tray.pending&&tray.pick11?.length){
+        const gone=new Set(tray.pick11);
+        t.log=t.log.filter((_,j)=>!gone.has(j));
+        tray.pick11=null;tray.seen11[n]=t.log.length;ctx().saveMetadataDebounced();showPhone();
+    }
     if(a==='accept11'){
         const m=t.log[Number(k)];
         if(!m?.plan)return;
@@ -999,29 +1038,58 @@ function memory11(t,who,user){
     for(let i=t.log.length-1;i>=0;i--){const l=line(t.log[i]);if(out.length>=14&&used+l.length>6000)break;out.unshift(l);used+=l.length+1}
     return (out.length<t.log.length?'(earlier texts omitted)\n':'')+out.join('\n');
 }
-// 연락창 프롬프트 : 인물 카드 · 페르소나 · 관계 · 최근 본편 · 이 대화방을 읽고 짧은 문자 몇 개로 답한다
-function phonePrompt11(who,t,mode,call){
-    const p=s.persons[s.names.indexOf(who)],x=ctx(),card=x.characters?.[x.characterId],user=persona();
-    const fill=v=>x.substituteParams?x.substituteParams(String(v||'')):String(v||'');
-    const mine=card?.name===who?fill([card.description,card.personality].filter(Boolean).join('\n')):'';
-    const me=cut(fill(x.powerUserSettings?.persona_description),900);
+// 이 인물의 캐릭터 카드 : 이름이 같거나 비슷하면 그 카드, 아니면 첫 번째 인물(보통 카드 주인공)일 때 지금 대화의 카드
+function cardOf11(who){
+    const x=ctx(),low=v=>String(v||'').normalize('NFKC').trim().toLowerCase(),close=(a,b)=>!!a&&!!b&&(a===b||a.split(/\s+/).includes(b)||b.split(/\s+/).includes(a));
+    const cards=x.characters||[],now=x.groupId?null:cards[x.characterId];
+    return cards.find(v=>v?.name===who)||cards.find(v=>close(low(v?.name),low(who)))||(now&&s.names.indexOf(who)===0?now:null);
+}
+// 연락용 로어북 : 실리태번이 이 대화방과 최근 본편으로 켜는 항목 (AI를 부르지 않는다)
+async function lore11(lines){
+    try{
+        const f=ctx().getWorldInfoPrompt;
+        if(typeof f!=='function')return '';
+        const r=await Promise.race([f(lines.slice().reverse(),8000,true),new Promise(ok=>setTimeout(()=>ok(null),4000))]);
+        return cut(String(r?.worldInfoString||[r?.worldInfoBefore,r?.worldInfoAfter].filter(Boolean).join('\n')||''),5000);
+    }catch{return ''}
+}
+// 연락창 프롬프트 : 인물 카드 전체(설명 · 성격 · 상황 · 예시 대화) · 로어북 · 페르소나 · 관계 · 최근 본편 · 이 대화방
+async function phonePrompt11(who,t,mode,call){
+    const p=s.persons[s.names.indexOf(who)],x=ctx(),card=cardOf11(who),user=persona();
+    const fill=v=>{const t=String(v||'');try{return x.substituteParamsExtended?x.substituteParamsExtended(t,{char:card?.name||who}):x.substituteParams?x.substituteParams(t,user,card?.name||who):t}catch{return t}};
+    const d=card?.data||{};
+    const cardText=card?[
+        fill(card.description||d.description)&&'Description:\n'+cut(fill(card.description||d.description),6000),
+        fill(card.personality||d.personality)&&'Personality: '+cut(fill(card.personality||d.personality),1500),
+        fill(card.scenario||d.scenario)&&'Scenario: '+cut(fill(card.scenario||d.scenario),1500),
+        fill(card.mes_example||d.mes_example)&&'Example dialogue (how you talk):\n'+cut(fill(card.mes_example||d.mes_example),2500)
+    ].filter(Boolean).join('\n'):'';
+    const me=cut(fill(x.powerUserSettings?.persona_description),1200);
     const lang=langEn[c.smsLang]||langEn[c.lang]||'Korean';
-    const story=(x.chat||[]).filter(m=>!m.is_system).slice(-3).map(m=>(m.is_user?user:m.name)+': '+cut(parse(m.mes).body,1400)).join('\n');
+    const recent=(x.chat||[]).filter(m=>!m.is_system).slice(-4);
+    const story=recent.map(m=>(m.is_user?user:m.name)+': '+cut(parse(m.mes).body,1500)).join('\n');
+    const lore=await lore11([...recent.map(m=>parse(m.mes).body),...t.log.slice(-8).map(m=>m.text)]);
+    const style=cut(t.style||'',600);
     const sheet=[
-        mine&&'Who you are:\n'+cut(mine,2200),
+        cardText?'Your character card ('+(card.name||who)+'):\n'+cardText:'',
+        lore&&'Setting notes that apply:\n'+lore,
+        style&&'How you text (the player\'s note; follow it closely): '+style,
+        cut(t.sum||'',400)&&'You remember from earlier: '+cut(t.sum,400),
         me&&'About '+user+' (to play against; you know only what '+user+' has shown or told you): '+me,
-        p&&'How you two stand: '+(p.stage||'not defined yet')+(c.relations?'; your affection '+p.like+' and trust '+p.trust+' toward '+user+' (-100 to 100)':'')+'. Let it show in how you write.',
+        p&&'How you two stand: '+(p.stage||'not defined yet')+(c.relations?'; your affection '+p.like+' and trust '+p.trust+' toward '+user+' (-100 to 100)':'')+(p.thought?'; on your mind lately: '+p.thought:'')+'. Let it show in how you write.',
         lovers(s).includes(who)&&'You are '+user+'\'s lover.',
-        'Now: '+dateOf(s.now)+' '+fmt(s.now)+'.'
-    ].filter(Boolean).join('\n');
-    const systemPrompt='You are '+who+', '+(call?'on a voice call with '+user:'texting '+user)+'. Stay fully in character.\n'+sheet+'\n'+
+        'Now: '+dateOf(s.now)+' '+fmt(s.now)+(s.place?'; the last scene was at '+s.place:'')+'.'
+    ].filter(Boolean).join('\n\n');
+    const systemPrompt='You are '+who+', '+(call?'on a voice call with '+user:'texting '+user)+'. This is you, not an assistant: sound exactly like the character. Keep their speech habits, vocabulary, sentence length, bluntness, sarcasm, insults or teasing, nicknames and punctuation as the card and the example dialogue show them. Never turn generically polite, gentle or helpful unless that is who you are; if you would snap, ignore, mock or flirt, do that. React to what was actually said, with your own mood and agenda.\n\n'+sheet+'\n\n'+
         (call?'Write only what you say out loud next: one to three short spoken lines.':'Write only the texts you send next: one to three short texts, typed the way you type. A text may instead be "[photo] what it shows", "[voice] what you say in a voice message", "[location] a place", "[gift] a gift or coupon" or "[money] an amount", each only when it truly fits; a photo now and then, more often when asked for one. A text may also be "[sticker] name", one of these cute stickers: '+STICKERS.map(x=>x[0]+' ('+x[2]+')').join(', ')+'. Send stickers only if it suits how you text: a warm, playful or clingy texter may use them often, a reserved one rarely, and a blunt, curt or cold one never. To react to their last text with one emoji, add "react":"emoji".')+
         '\nIn the thread, '+user+'\'s lines may also be [photo], [location], [sticker] or [money] (money already sent to you).'+
         '\nYou have your own life and are not waiting on '+user+': you may answer short, tease, change the subject or refuse. Remember the whole thread, and from the story only what you saw or were told.'+
         (mode==='first'?'\nNobody asked you to write: you are reaching out to '+user+' first, right now, about something from your own day or something left hanging between you two.':'')+
         (call?'':'\nIf you would not answer right now (asleep, busy, sulking), return an empty list.')+
-        '\nWrite the texts in '+lang+'. No narration, no quotation marks, no name prefix.\nReturn JSON only: {"texts":["..."]}. Only if you propose a specific meeting, add "plan":["YYYY-MM-DD","HH:MM","short Korean title"].';
-    const prompt=(story?'Recent story (for context; scenes you were not in happened out of your sight):\n"""'+story+'"""\n':'')+'The thread:\n'+(memory11(t,who,user)||'(nothing yet)');
+        '\nWrite the texts in '+lang+', in the way this character would really type in that language. No narration, no quotation marks, no name prefix.\nReturn JSON only: {"texts":["..."]}. Only if you propose a specific meeting, add "plan":["YYYY-MM-DD","HH:MM","short Korean title"].';
+    const prompt=(story?'Recent story (for context; scenes you were not in happened out of your sight):\n+story+
+':'')+'The thread:
+'+(memory11(t,who,user)||'(nothing yet)');
     return {systemPrompt,prompt};
 }
 async function askPanel(action){
@@ -1042,7 +1110,7 @@ async function askPanel(action){
     tray.pending=true;
     showPhone('chat');
     try{
-        const {systemPrompt,prompt}=phonePrompt11(who,t,mode,call);
+        const {systemPrompt,prompt}=await phonePrompt11(who,t,mode,call);
         const result=String(await sideAsk(systemPrompt,prompt)||'').replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi,'').trim();
         if(!active()||epoch!==tray.epoch)return;
         if(!result)throw Error();
@@ -1697,7 +1765,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.6.6';
+    root.dataset.version='0.6.7';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;

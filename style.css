@@ -4546,3 +4546,16 @@ body.sp-layout[data-mx-dock="3"]{
 @keyframes mx11dots{from{width:6px}to{width:24px}}
 #mx11phone .mx11plus,#mx11phone .mx11stickers{animation:mx11fade .22s ease-out both}
 }
+/* 연락 : 고치기 · 지우기 */
+#mx11phone .mx11msg.chosen{outline:2px solid #d987a4;outline-offset:1px}
+#mx11phone .mx11msg.picked{outline:2px solid #c0436c;opacity:.75}
+#mx11phone .mx11tools{display:flex;flex-wrap:wrap;gap:4px;margin:-3px 0 6px}
+#mx11phone .mx11tools.out{justify-content:flex-end}
+#mx11phone .mx11tools button{font-size:12px;padding:3px 8px}
+#mx11phone .mx11editing{width:88%;background:#fff}
+#mx11phone .mx11editing textarea{width:100%;min-height:54px;margin-bottom:4px}
+#mx11phone .mx11editing div{display:flex;gap:4px;justify-content:flex-end}
+#mx11phone .mx11pickbar{display:flex;align-items:center;gap:6px;background:#fbe3ec;border-radius:10px;padding:5px 8px}
+#mx11phone .mx11pickbar span{flex:1;font-size:12px}
+#mx11phone .mx11style{width:100%;min-height:44px;font-size:12px}
+@media(prefers-reduced-motion:no-preference){#mx11phone .mx11tools{animation:mx11fade .18s ease-out both}}
