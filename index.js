@@ -1,6 +1,7 @@
 import {face,emotion,labels as moodNames,levelName,points,picker} from './mood.js?v=0600';
 import {checkpoint,record,deletionPlan,recount,tokenOf} from './rollback.js?v=0600';
 import {collectOpening, inferOpening, planOpening} from './opening.js?v=0600';
+import {touchTurn, touchLines, lovers, alias, undoTouch, caughtTouch, KINDS as touchKinds, josa} from './touch.js?v=0630';
 // 미트볼 X · 화면과 실리태번 연결
 // core.js : 상태, 비밀, AI에 보낼 지시문, 답에서 변화 읽기 / time.js : 날짜와 시간 계산
 // 화면은 render()가 그리고, 누른 동작은 data-act → act(), 입력값은 change()가 받는다.
@@ -103,7 +104,9 @@ const TIPS = {
     quiet: '켜면 모브 · 돌발 사건 · 외부 연락 없이 둘만의 장면으로 가요.',
     encounters: '관계가 움직일 만한 작은 사건을 가끔 넣어요.',
     news: '장면과 관련된 세상 소식을 가끔 넣어요.',
-    touch: '연인 사이일 때만 자연스러운 스킨십을 허용해요.',
+    touch: '연인이 된 인물이 가끔 몰래 내 폰을 만져요 · 연락처 이름, 달력, 쪽지, 지갑, 가방, 약속. AI를 따로 부르지 않아요. 연인 사이의 스킨십도 자연스럽게 허용해요.',
+    touchRate: '몰래 만지는 빈도예요. 연달아 하지 않게 네 번은 쉬어요.',
+    sideProfile: '연락창 · 도우미 · 첫 장면 읽기 · 추천곡 · 수치 보완을 이 연결로 보내요. 본편 연결은 그대로예요.',
     phone: '본문 안에서 문자 · 전화 장면이 나오게 해요. 독립 연락창과는 따로예요.',
     contact: '상대가 먼저 연락하는 빈도예요.',
     smsLang: '문자에 쓰는 언어예요.',
@@ -236,7 +239,7 @@ let openingState={};
 function openingPicker(){
     if(s.start||s.turns||s.lastId!=null)return '';
     const {busy,rows,error,summary}=openingState;
-    return '<div class=mx-opening>'+pet('focus')+'<b>첫 장면 자동 세팅</b><small>첫 메시지·카드·페르소나와 연결된 로어북의 관련 항목을 현재 모델로 읽어요. 직접 적은 내용은 유지해요.</small>'+
+    return '<div class=mx-opening>'+pet('focus')+'<b>첫 장면 자동 세팅</b><small>첫 메시지·카드·페르소나와 연결된 로어북의 관련 항목을 보조 AI로 읽어요. 직접 적은 내용은 유지해요.</small>'+
         (busy?'<p role=status>시작 정보를 읽고 있어요…</p>':rows?
         '<small>'+esc(summary)+'</small>'+rows.map(([label,v])=>mxLine(label,v)).join('')+
         (rows.length?row(b('useOpening','적용하고 시작',true),b('editOpening','채운 뒤 수정'),b('dropOpening','취소')):b('dropOpening','다시 설정')):
@@ -251,7 +254,7 @@ async function readOpening(){
     try{
         const {source,failed}=await collectOpening(ctx(),s.names);
         if(!valid())return;
-        const data=await inferOpening(ctx(),source);
+        const data=await inferOpening({...ctx(),generateRaw:sideRaw},source);
         if(!valid())return;
         const {next,rows}=planOpening(s,data,source,new Set(s.openingLocks||[]));
         const books=[...new Set(source.lore.map(item=>item.book))];
@@ -537,14 +540,14 @@ async function ask() {
     }
     let msg = '이렇게 바꿀까?';
     if (!Object.keys(data).length) {
-        if (!confirm('지금 연결된 AI에 1회 요청해요. 대화 기록은 빼고 지금 수치와 질문만 보내요. 계속할까요?'))
+        if (!confirm('보조 AI에 1회 요청해요. 대화 기록은 빼고 지금 수치와 질문만 보내요. 계속할까요?'))
             return;
         const h = helper = { waiting: true };
         busy = true;
         render();
         try {
             // 채팅 기록을 통째로 보내지 않도록 짧은 단독 요청으로 부른다
-            const out = String(await ctx().generateRaw({
+            const out = String(await sideRaw({
                 systemPrompt: 'You are a small helper inside a roleplay state tracker. Answer the request briefly and kindly in Korean. Propose only the changes the user clearly asked for, as final values, using these keys: ' + Object.keys(values).join(', ') + '. Return JSON only: {"say":"answer in Korean","edits":{"key":value}}.',
                 prompt: 'Character: ' + who + '\nCurrent values: ' + JSON.stringify(values) + '\nRequest: ' + q,
                 trimNames: false
@@ -750,7 +753,7 @@ function inline(){
     case 'relation':
         if(other){
             const n=s.names[s.persons.indexOf(other)];
-            html='<div class=mx11pair>'+esc(n)+'　♡　'+esc(persona())+'<strong>'+esc(other.stage||'관계 미정')+'</strong></div>'+row(b('dir11:0',n+' → 나',!tray.reverse),b('dir11:1','나 → '+n,tray.reverse))+fields.slice(tray.reverse?2:0,tray.reverse?4:2).map((k,i)=>mxLine(i?'신뢰':'호감',other[k]+'  '+deltaText(other,k))+mxMeter((other[k]+100)/2,i?'#649fc7':'#cd6481')+(other.delta[k]?'<small>'+esc(other.why[k])+'</small>':'')).join('')+'<small>−100 ~ 100 · — 미수신 · ±0 변화 없음</small>'+recoveryPanel(other)+b('edit','관계 수정');
+            html='<div class=mx11pair>'+esc(n)+'　♡　'+esc(persona())+'<strong>'+esc(other.stage||'관계 미정')+'</strong></div>'+row(b('dir11:0',n+' → 나',!tray.reverse),b('dir11:1','나 → '+n,tray.reverse))+fields.slice(tray.reverse?2:0,tray.reverse?4:2).map((k,i)=>mxLine(i?'신뢰':'호감',other[k]+'  '+deltaText(other,k))+mxMeter((other[k]+100)/2,i?'#649fc7':'#cd6481')+(other.delta[k]?'<small>'+esc(other.why[k])+'</small>':'')).join('')+'<small>−100 ~ 100 · — 미수신 · ±0 변화 없음</small>'+touchPanel(n)+recoveryPanel(other)+b('edit','관계 수정');
         }break;
     case 'route':html='<div class=mx11route>'+[...(s.recentPlaces||[]),s.place||'장소 미정'].map(v=>'<span>'+esc(v)+'</span>').join('↓')+'</div>';break;
     case 'music11':html='<div class=mx11track><i></i><div>♫ 추천 음악<strong>'+esc(s.song||'아직 추천곡이 없어요.')+'</strong></div></div>'+b('song11','곡 추천받기 · AI 1회');break;
@@ -779,6 +782,10 @@ function panelAction(a,k,i,el){
     else if(a==='song11')askPanel('music');
     else if(a==='repair11')repair11();
     else if(a==='recount59')recount59();
+    else if(a==='touchUndo11'||a==='touchCaught11'){
+        remember(a==='touchUndo11'?'몰래 한 것 되돌리기':'들켰다고 하기');
+        if((a==='touchUndo11'?undoTouch:caughtTouch)(s,i)){commit();if(a==='touchCaught11')tell('😳 다음 답에서 반응해요.')}
+    }
     else return false;
     return true;
 }
@@ -793,7 +800,7 @@ async function repair11(){
     tray.pending=true;
     tell('누락된 관계 변화만 확인 중이에요.');
     try{
-        const result=await ctx().generateRaw({
+        const result=await sideRaw({
             systemPrompt:'Evaluate the last exchange for the named character. Return JSON only with missing signed integer deltas -3..3. like,trust: character toward user; mine,faith: user toward character. Use 0 absent evidence. Include why in Korean. Never use totals.',
             prompt:JSON.stringify({character:who,user:persona(),missing,previous:cut(ctx().chat[id-1]?.mes,1200),reply:cut(parse(source).body,3500)}),trimNames:false
         });
@@ -818,6 +825,13 @@ async function repair11(){
     }catch{if(epoch===tray.epoch)tell('수치를 읽지 못해 그대로 두었어요.')}
     finally{if(epoch===tray.epoch)tray.pending=false}
 }
+// 관계 창의 💌 : 연인이 몰래 한 것 최근 세 개와 들킴 · 되돌리기
+function touchPanel(n){
+    if(!c.touch||!lovers(s).includes(n))return '';
+    const t=s.touch||{},log=(t.log||[]).map((x,i)=>[x,i]).filter(([x])=>x.who===n),last=log.at(-1),note=t.note?.who===n?t.note.t:'';
+    if(!last&&!note)return '<small>💌 '+esc(n)+'만 내 폰을 몰래 만져요. 아직은 조용해요.</small>';
+    return '<div class=mx11touch><b>💌 몰래 한 것</b>'+(note?'<p>📝 '+esc(note)+'</p>':'')+log.slice(-3).reverse().map(([x])=>mxLine(touchKinds[x.k].icon+' '+touchKinds[x.k].name,x.t+(x.undone?' · 되돌림':x.caught?' · 들킴':''))).join('')+(last&&!last[0].undone?row(last[0].caught?'':b('touchCaught11:'+last[1],'😳 들켰다고 하기'),b('touchUndo11:'+last[1],'되돌리기')):'')+'</div>';
+}
 function thread11(n){
     const meta=ctx().chatMetadata;
     const threads=meta.mx11Threads??=[];
@@ -825,11 +839,24 @@ function thread11(n){
     if(!t){t={name:n,log:[],draft:''};threads.push(t)}
     return t;
 }
+// 연락창에 보일 이름 : 연인이 몰래 바꿔 둔 이름이 있으면 그 이름
+const shown11=n=>alias(s,n)||n;
+const hhmm11=m=>fmt(m);
+function bubble11(m,i,last){
+    const photo=!m.me&&/^\[(photo|사진)\]\s*/i.test(m.text),text=photo?'📷 '+m.text.replace(/^\[(photo|사진)\]\s*/i,''):m.text;
+    return '<div class="mx11msg '+(m.me?'out':'')+(photo?' photo':'')+'"'+(last&&!m.me&&!tray.pending?' data-act="redo11" title="눌러서 다시 받기"':'')+'>'+esc(text)+'<small>'+esc(m.t!=null?hhmm11(m.t):m.at.slice(11))+(m.call?' · 통화':'')+(m.me&&m.read?' · 읽음':'')+'</small></div>'+(m.plan?'<div class=mx11invite>'+esc(m.plan.join(' · '))+b('accept11:'+i,m.accepted?'달력 보기':'약속 수락')+'</div>':'');
+}
 function showPhone(){
     if(!active()||!s.names.length)return tell('장면에서 인물을 먼저 추가해 주세요.');
-    const n=s.names[tray.who]||s.names[0],t=thread11(n);
-    const history=t.log.map((m,i)=>'<div class="mx11msg '+(m.me?'out':'')+'">'+esc(m.text)+'<small>'+esc(m.at)+(m.call?' · 통화':'')+'</small></div>'+(m.plan?'<div class=mx11invite>'+esc(m.plan.join(' · '))+b('accept11:'+i,m.accepted?'달력 보기':'약속 수락')+'</div>':'')).join('');
-    phoneBox.innerHTML='<header>'+b('exit11','닫기')+'<b>'+esc(n)+'</b>'+b('call11',tray.call?'통화 종료':'문자 통화')+'</header><div class=mx11names>'+s.names.map((v,i)=>b('who11:'+i,v,v===n)).join('')+'</div><div class=mx11log>'+(history||'아직 주고받은 연락이 없어요.')+'</div><textarea maxlength=1200 placeholder="본문과 별도인 초안"></textarea><footer>'+b('first11','먼저 연락 받기')+b('send11',tray.pending?'응답 중…':tray.call?'말하기':'보내기')+'</footer><small>발신·답장마다 AI 1회 · 통화는 텍스트로 진행</small>';
+    const n=s.names[tray.who]||s.names[0],t=thread11(n),last=t.log.at(-1);
+    let day0='';
+    const history=t.log.map((m,i)=>{
+        const d=m.t!=null?dateOf(m.t):m.at.slice(0,10),sep=d!==day0?'<p class=mx11day>'+esc(d===dateOf(s.now)?'오늘':d.slice(5).replace('-','월 ')+'일')+'</p>':'';
+        day0=d;
+        return sep+bubble11(m,i,i===t.log.length-1);
+    }).join('');
+    const waiting=last?.me&&!last.read;
+    phoneBox.innerHTML='<header>'+b('exit11','닫기')+'<b>'+esc(shown11(n))+'</b>'+b('call11',tray.call?'통화 종료':'통화')+'</header><div class=mx11names>'+s.names.map((v,i)=>b('who11:'+i,shown11(v),v===n)).join('')+'</div><div class=mx11log>'+(history||'<small>아직 주고받은 연락이 없어요.</small>')+(tray.pending?'<p class=mx11typing>'+esc(shown11(n))+' 입력 중…</p>':'')+'</div>'+(tray.err11?'<small class=mx11err>'+esc(tray.err11)+'</small>':'')+'<textarea maxlength=1200 placeholder="'+(tray.call?'할 말':'메시지')+'"></textarea><footer>'+b(waiting?'reply11':'first11',waiting?'답장 받기':'먼저 연락 받기')+b('send11',tray.pending?'응답 중…':tray.call?'말하기':'보내기')+'</footer><small>보낼 때마다 AI 1회 · 받은 말을 누르면 다시 받아요</small>';
     phoneBox.querySelector('textarea').value=t.draft;
     const log=phoneBox.querySelector('.mx11log');
     if(!phoneBox.open)phoneBox.showModal();
@@ -841,12 +868,16 @@ phoneBox.addEventListener('input',e=>{
         ctx().saveMetadataDebounced();
     }
 });
+phoneBox.addEventListener('keydown',e=>{
+    if(e.target.matches('textarea')&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();askPanel('send11')}
+});
 phoneBox.addEventListener('click',e=>{
     const [a,k]=e.target.closest('[data-act]')?.dataset.act.split(':')||[];
     if(!active()||a==='exit11')return phoneBox.close();
-    if(a==='who11'){tray.who=Number(k);tray.call=false;showPhone()}
+    if(a==='who11'){tray.who=Number(k);tray.call=false;tray.err11='';showPhone()}
     if(a==='call11'){tray.call=!tray.call;showPhone()}
-    if(a==='first11'||a==='send11')askPanel(a);
+    if(['first11','send11','reply11'].includes(a))askPanel(a);
+    if(a==='redo11'&&!tray.pending&&confirm('이 답을 지우고 다시 받을까요? · AI 1회'))askPanel('redo11');
     if(a==='accept11'){
         const m=thread11(s.names[tray.who]||s.names[0]).log[Number(k)];
         if(!m?.plan)return;
@@ -859,42 +890,95 @@ phoneBox.addEventListener('click',e=>{
         phoneBox.close();month=date.slice(0,7);day=date;go('달력');
     }
 });
+// 독립 연락창에서 이번 턴에 주고받은 연락 : 본편이 알고 이어 가도록 다음 답에 한 번 보낸다 (스와이프해도 다시 보낸다)
+function phoneNotes(){
+    if(!active())return [];
+    const now=s.turns||0;
+    return (ctx().chatMetadata?.mx11Threads||[]).map(t=>{
+        const recent=t.log.filter(m=>m.turn===now&&m.text);
+        return recent.length?'Since the last scene, the user and '+t.name+' '+(recent.some(m=>m.call)?'talked on the phone':'texted')+' off the page; both remember it and may bring it up: '+recent.slice(-8).map(m=>(m.me?'User':t.name)+': '+cut(m.text,200)).join(' / '):'';
+    }).filter(Boolean);
+}
+// 연락창 프롬프트 : 인물 카드 · 페르소나 · 관계 · 최근 본편 · 이 대화방 전체를 읽고 짧은 문자 몇 개로 답한다
+function phonePrompt11(who,t,mode,call){
+    const p=s.persons[s.names.indexOf(who)],x=ctx(),card=x.characters?.[x.characterId],user=persona();
+    const fill=v=>x.substituteParams?x.substituteParams(String(v||'')):String(v||'');
+    const mine=card?.name===who?fill([card.description,card.personality].filter(Boolean).join('\n')):'';
+    const me=cut(fill(x.powerUserSettings?.persona_description),900);
+    const lang=langEn[c.smsLang]||langEn[c.lang]||'Korean';
+    const story=(x.chat||[]).filter(m=>!m.is_system).slice(-3).map(m=>(m.is_user?user:m.name)+': '+cut(parse(m.mes).body,1400)).join('\n');
+    const sheet=[
+        mine&&'Who you are:\n'+cut(mine,2200),
+        me&&'About '+user+' (to play against; you know only what '+user+' has shown or told you): '+me,
+        p&&'How you two stand: '+(p.stage||'not defined yet')+(c.relations?'; your affection '+p.like+' and trust '+p.trust+' toward '+user+' (-100 to 100)':'')+'. Let it show in how you write.',
+        lovers(s).includes(who)&&'You are '+user+'\'s lover.',
+        'Now: '+dateOf(s.now)+' '+fmt(s.now)+'.'
+    ].filter(Boolean).join('\n');
+    const systemPrompt='You are '+who+', '+(call?'on a voice call with '+user:'texting '+user)+'. Stay fully in character.\n'+sheet+'\n'+
+        (call?'Write only what you say out loud next: one to three short spoken lines.':'Write only the texts you send next: one to three short texts, typed the way you type. A text may instead be "[photo] what it shows" when sending a picture fits.')+
+        '\nYou have your own life and are not waiting on '+user+': you may answer short, tease, change the subject or refuse. Remember the whole thread, and from the story only what you saw or were told.'+
+        (mode==='first'?'\nNobody asked you to write: you are reaching out to '+user+' first, right now, about something from your own day or something left hanging between you two.':'')+
+        (call?'':'\nIf you would not answer right now (asleep, busy, sulking), return an empty list.')+
+        '\nWrite the texts in '+lang+'. No narration, no quotation marks, no name prefix.\nReturn JSON only: {"texts":["..."]}. Only if you propose a specific meeting, add "plan":["YYYY-MM-DD","HH:MM","short Korean title"].';
+    const prompt=(story?'Recent story (for context; scenes you were not in happened out of your sight):\n"""'+story+'"""\n':'')+'The thread'+(t.log.length>24?' (last 24)':'')+':\n'+(t.log.slice(-24).map(m=>(m.t!=null?dateOf(m.t)+' '+fmt(m.t):m.at)+' '+(m.me?user:who)+(m.call?' (call)':'')+': '+m.text+(m.me&&m.read?' (read, no answer)':'')).join('\n')||'(nothing yet)');
+    return {systemPrompt,prompt};
+}
 async function askPanel(action){
     if(tray.pending||!active())return;
-    const music=action==='music',epoch=tray.epoch,who=s.names[tray.who]||s.names[0],t=music?null:thread11(who),draft=action==='send11'?t.draft.trim():'',call=tray.call;
+    if(action==='music')return askMusic();
+    const epoch=tray.epoch,who=s.names[tray.who]||s.names[0],t=thread11(who),call=tray.call;
+    const draft=action==='send11'?t.draft.trim():'';
     if(action==='send11'&&!draft)return;
-    const at=dateOf(s.now)+' '+fmt(s.now);
-    const p=s.persons[s.names.indexOf(who)];
-    const card=ctx().characters?.[ctx().characterId];
-    const data=music?{place:s.place,weather:s.weather,time:at,mood:current().feel,previous:s.song}:{who,user:persona(),at,place:s.place,relationship:p?.stage,description:card?.name===who?cut(card.description,1800):'',history:t.log.slice(-12).map(m=>[m.me?'user':who,m.text]),message:draft||null};
+    if(action==='redo11'){
+        while(t.log.length&&!t.log.at(-1).me)t.log.pop();
+        const back=t.log.at(-1);
+        if(back?.me)delete back.read;
+    }
+    tray.err11='';
+    // 보낸 말은 바로 대화방에 올린다 : 답을 못 받아도 남고, '답장 받기'로 다시 받을 수 있다
+    if(draft){
+        t.log.push({me:true,text:draft,at:dateOf(s.now)+' '+fmt(s.now),t:s.now,turn:s.turns||0,call});
+        t.draft='';
+        ctx().saveMetadataDebounced();
+    }
+    const mode=action==='first11'&&!t.log.at(-1)?.me?'first':'reply';
     tray.pending=true;
-    if(!music)showPhone();
+    showPhone();
     try{
-        const result=String(await ctx().generateRaw({
-            systemPrompt:music?'Recommend a fitting real song. Return only artist and title, one line.':'Roleplay the named character in Korean in a '+(call?'voice call transcribed as text':'private text conversation')+'. Reply to message or initiate if null. No narration. Return JSON {"text":"reply"} only. Only if proposing a specific appointment add "plan":["YYYY-MM-DD","HH:MM","short Korean title"].',
-            prompt:JSON.stringify(data),trimNames:false
-        })||'').trim();
+        const {systemPrompt,prompt}=phonePrompt11(who,t,mode,call);
+        const result=String(await sideAsk(systemPrompt,prompt)||'').trim();
         if(!active()||epoch!==tray.epoch)return;
         if(!result)throw Error();
-        if(music){s.song=cut(result.split('\n')[0],120);commit();return}
         let obj;
-        try{obj=JSON.parse(result.replace(/^```(?:json)?\s*|\s*```$/gi,''))}catch{obj={text:result}}
-        const text=cut(obj?.text,1800);
-        if(!text)throw Error();
-        const plan=obj.plan;
+        try{obj=JSON.parse((result.match(/\{[\s\S]*\}/)||[result])[0])}catch{obj={texts:result.replace(/^```\w*|```$/g,'').split('\n')}}
+        const texts=(Array.isArray(obj?.texts)?obj.texts:[obj?.text]).map(v=>cut(String(v??'').replace(new RegExp('^\\s*'+who.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*[:：]\\s*'),''),900)).filter(Boolean).slice(0,4);
+        const plan=obj?.plan;
         let proposal;
         if(Array.isArray(plan)&&/^\d{4}-\d\d-\d\d$/.test(plan[0])&&dateOf(toMin(plan[0]))===plan[0]&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(plan[1])&&cut(plan[2]))proposal=[plan[0],String(plan[1]),cut(plan[2],50)];
-        if(draft){t.log.push({me:true,text:draft,at,call});if(t.draft.trim()===draft)t.draft=''}
-        t.log.push({text,at,call,plan:proposal});
+        const at=dateOf(s.now)+' '+fmt(s.now);
+        if(!texts.length){
+            const mineLast=t.log.at(-1);
+            if(mineLast?.me)mineLast.read=true;
+            else tray.err11=josa(shown11(who),'은','는')+' 지금 연락할 생각이 없나 봐요.';
+        }
+        texts.forEach((text,i)=>t.log.push({text,at,t:s.now,turn:s.turns||0,call,plan:i===texts.length-1?proposal:undefined}));
         ctx().saveMetadataDebounced();
     }catch{
-        if(epoch===tray.epoch){
-            if(!music)phoneBox.close();
-            tell('응답을 받지 못했어요. 연결을 확인해 주세요. 초안은 유지했어요.');
-        }
+        if(epoch===tray.epoch)tray.err11='답을 받지 못했어요. 보조 AI 연결을 확인하고 ‘답장 받기’를 눌러 주세요.';
     }finally{
         if(epoch===tray.epoch){tray.pending=false;if(phoneBox.open)showPhone()}
     }
+}
+async function askMusic(){
+    const epoch=tray.epoch;
+    tray.pending=true;
+    try{
+        const result=String(await sideAsk('Recommend a fitting real song. Return only artist and title, one line.',JSON.stringify({place:s.place,weather:s.weather,time:dateOf(s.now)+' '+fmt(s.now),mood:current().feel,previous:s.song}))||'').trim();
+        if(!active()||epoch!==tray.epoch)return;
+        if(!result)throw Error();
+        s.song=cut(result.split('\n')[0],120);commit();
+    }catch{if(epoch===tray.epoch)tell('추천을 받지 못했어요. 보조 AI 연결을 확인해 주세요.')}
+    finally{if(epoch===tray.epoch)tray.pending=false}
 }
 
 // 기분 아이콘 : 이름으로 갈래를 정해 작은 네모 얼굴을 그린다 (AI를 더 부르지 않는다)
@@ -1505,7 +1589,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.6.2';
+    root.dataset.version='0.6.3';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
@@ -1881,6 +1965,35 @@ const languages = [
 
 // 실리태번 '연결 관리'에 저장한 프로필들
 const profiles = () => ctx().extensionSettings.connectionManager?.profiles || [];
+// 답 길이는 그 연결의 프리셋 응답 길이를 따른다 (채팅 방식이면 채팅 프리셋, 글 완성 방식이면 그쪽 값)
+function profileMax(pf) {
+    const kind = ctx().CONNECT_API_MAP?.[pf.api]?.selected, chatApi = kind ? kind === 'openai' : pf.api === 'openai' || !pf.api;
+    const chatMax = Number(ctx().chatCompletionSettings?.openai_max_tokens), textMax = Number($('amount_gen')?.value);
+    return (chatApi ? chatMax : textMax) || chatMax || textMax;
+}
+const MAIN_LINK = '본편 연결';
+// 고른 연결 프로필로 한 번 요청한다. 프로필이 없으면 본편 연결로 보낸다. 2분 넘게 답이 없으면 실패로 본다.
+async function askWith(pfName, systemPrompt, prompt) {
+    const pf = pfName && pfName !== MAIN_LINK ? profiles().find(x => x.name === pfName) : null, svc = ctx().ConnectionManagerRequestService;
+    const call = pf && svc ? svc.sendRequest(pf.id, [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: prompt }
+    ], profileMax(pf), { stream: false, extractData: true, includePreset: true, includeInstruct: false }).then(r => typeof r === 'string' ? r : r?.content ?? '') : ctx().generateRaw({ systemPrompt, prompt, trimNames: false });
+    let timer;
+    try {
+        return String(await Promise.race([call, new Promise((_, no) => timer = setTimeout(() => no(Error('timeout')), 120000))]) ?? '');
+    } finally {
+        clearTimeout(timer);
+    }
+}
+// 보조 AI : 연락창 · 도우미 · 첫 장면 읽기 · 추천곡 · 수치 보완 같은 곁가지 요청
+const sideAsk = (systemPrompt, prompt) => askWith(c.sideProfile, systemPrompt, prompt);
+const sideRaw = o => sideAsk(o.systemPrompt || '', o.prompt || '');
+const sideName = () => c.sideProfile && c.sideProfile !== MAIN_LINK && profiles().some(x => x.name === c.sideProfile) ? c.sideProfile : MAIN_LINK;
+function sideSettings() {
+    const names = profiles().map(x => x.name).filter(Boolean);
+    return '<h3>보조 AI</h3>' + (names.length ? select('곁가지 요청 연결', 'sideProfile', sideName(), [MAIN_LINK, ...names]) + '<small>연락창 · 도우미 · 첫 장면 읽기 · 추천곡 · 수치 보완에 써요. 빠르고 싼 모델이면 충분해요.</small>' : '<small>지금은 본편 연결로 보내요. 실리태번 위쪽 메뉴 ‘연결 관리’에서 프로필을 저장하면 여기서 따로 고를 수 있어요.</small>') + (c.sideProfile && c.sideProfile !== MAIN_LINK && sideName() === MAIN_LINK ? '<small>고른 프로필 「' + esc(c.sideProfile) + '」을 찾지 못해 본편 연결로 보내요.</small>' : '');
+}
 const engines = [
     '무료 번역',
     '현재 AI',
@@ -1992,25 +2105,10 @@ async function convertText(text, lang, onPart) {
     }
     const system = 'Translate the supplied passage to ' + (langEn[lang] || lang) + '. Return only the translation. Keep paragraph breaks, <me> tags and HTML tags such as <details> and <summary> unchanged, and translate the text inside them too, including collapsed sections.' + (c.gloss ? ' Names and terms: ' + c.gloss : '');
     if (c.engine === '다른 API 모델') {
-        const list = profiles(), pf = list.find(x => x.name === c.trProfile) || list[0], svc = ctx().ConnectionManagerRequestService;
-        if (!pf || !svc)
+        const list = profiles(), pf = list.find(x => x.name === c.trProfile) || list[0];
+        if (!pf || !ctx().ConnectionManagerRequestService)
             throw Error();
-        // 답 길이는 지금 프리셋의 응답 길이를 따른다
-        // 프로필이 채팅 방식(Claude, OpenRouter 등 포함)인지 글 완성 방식인지에 따라 해당 프리셋 값을 쓴다
-        const kind = ctx().CONNECT_API_MAP?.[pf.api]?.selected, chatApi = kind ? kind === 'openai' : pf.api === 'openai' || !pf.api;
-        const chatMax = Number(ctx().chatCompletionSettings?.openai_max_tokens), textMax = Number($('amount_gen')?.value);
-        const max = (chatApi ? chatMax : textMax) || chatMax || textMax;
-        const out = await svc.sendRequest(pf.id, [
-            {
-                role: 'system',
-                content: system
-            },
-            {
-                role: 'user',
-                content: text
-            }
-        ], max);
-        return String(out?.content ?? out ?? '').trim();
+        return (await askWith(pf.name, system, text)).trim();
     }
     if (c.engine === '실리태번 번역') {
         if (typeof globalThis.translate !== 'function')
@@ -2151,7 +2249,7 @@ function addTranslateButton(box, raw) {
 }
 
 function extraPage() {
-    return box('<h3>연락</h3>' + toggle('입력창 연락 버튼','independentPhone',c.independentPhone)+b('phone11','독립 연락창 열기')+toggle('본문 속 연락 연출', 'phone', c.phone) + select('먼저 연락', 'contact', c.contact, [
+    return box(sideSettings()) + box('<h3>연락</h3>' + toggle('입력창 연락 버튼','independentPhone',c.independentPhone)+b('phone11','독립 연락창 열기')+toggle('본문 속 연락 연출', 'phone', c.phone) + select('먼저 연락', 'contact', c.contact, [
         '없음',
         '가끔',
         '자주'
@@ -2166,7 +2264,7 @@ function extraPage() {
         '느리게',
         '보통',
         '빠르게'
-    ]) + toggle('관계 이벤트', 'encounters', c.encounters) + toggle('소식', 'news', c.news) + toggle('연인의 손길', 'touch', c.touch) + select('선택지 빈도', 'freq', c.freq, [
+    ]) + toggle('관계 이벤트', 'encounters', c.encounters) + toggle('소식', 'news', c.news) + toggle('연인의 손길', 'touch', c.touch) + (c.touch ? select('몰래 만지는 빈도', 'touchRate', c.touchRate, ['드물게', '가끔', '자주']) + (lovers(s).length ? '' : '<small>관계가 연인 · 애인 · 부부가 되면 시작돼요.</small>') : '') + select('선택지 빈도', 'freq', c.freq, [
         '매번',
         '두 턴마다',
         '세 턴마다',
@@ -2202,7 +2300,8 @@ function moreHint() {
             가끔: 'now and then',
             자주: 'often'
         }[c.contact] || 'now and then') + '.' + (sms && !s.line ? ' Texts in ' + sms + '.' : '') : '',
-        c.touch ? 'Between lovers only, natural consensual physical affection is welcome.' : '',
+        ...touchLines(s, c),
+        ...phoneNotes(),
         !s.quiet && c.encounters ? 'Small, fitting moments that move the relationship are welcome.' : '',
         !s.quiet && c.news ? 'Occasional world news related to the scene is welcome.' : ''
     ].filter(Boolean).join('\n');
@@ -3485,6 +3584,7 @@ function setup() {
                 apply(s,c,part,id,last);
             }
         }else apply(s, c, changes, Number(id),last);
+        const touched = !replay && !view && !cont ? touchTurn(s, c) : null;
         if (c.auto && reply.bad && !view)
             issue(s, '상태 정보가 깨져서 이번 답의 변화를 못 읽었어요', Number(id));
         else if (c.auto && !reply.found)
@@ -3506,6 +3606,8 @@ function setup() {
             tell('비밀이 샌 것 같아요. 비밀 탭에서 확인해 주세요.');
         else if (found)
             tell((found.kind === '둘만' ? '둘만 아는 일을 적어 뒀어요 · ' : '새 비밀을 찾아 넣었어요 · ') + found.owner);
+        if (touched)
+            tell('💌 ' + josa(touched.who, '이', '가') + ' 몰래 폰을 만졌어요 · ' + touchKinds[touched.k].icon + ' ' + touched.t);
         s.lastId = Number(id);
         s.turns = (s.turns || 0) + (cont ? 0 : 1);
         s.seen = [

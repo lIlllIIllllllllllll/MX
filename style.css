@@ -4479,3 +4479,11 @@ body.sp-layout[data-mx-dock="3"]{
 @media(max-height:520px){
  body.sp-layout[data-mx-dock="3"] #sp-root:has(.sp-home) .sp-sky{display:flex!important}
 }
+#mx11phone .mx11day{text-align:center;font-size:11px;color:#8d6878;margin:8px 0 2px}
+#mx11phone .mx11msg[data-act]{cursor:pointer}
+#mx11phone .mx11msg.photo{font-style:italic;background:#fff3f7}
+#mx11phone .mx11typing{font-size:12px;color:#8d6878;margin:6px 2px;animation:mx11blink 1.2s ease-in-out infinite}
+@keyframes mx11blink{50%{opacity:.45}}
+#mx11phone .mx11err{color:#a43a5a;margin:-4px 0 6px}
+#sp-root .mx11touch{background:#fff4f7;border-left:3px solid #e07a9a;border-radius:8px;padding:7px 9px;margin:8px 0}
+#sp-root .mx11touch p{margin:4px 0}

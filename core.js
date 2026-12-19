@@ -48,6 +48,8 @@ export const defaults = {
     encounters: false,
     news: false,
     touch: false,
+    touchRate: '가끔',
+    sideProfile: '',
     freq: '매번',
     target: 0,
     literary: false,
