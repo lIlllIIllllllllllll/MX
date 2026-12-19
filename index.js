@@ -896,7 +896,7 @@ function chatView11(){
     tray.seen11[n]=t.log.length;
     const waiting=last?.me&&!last.read;
     const plus=tray.plus11==='sticker'?'<div class=mx11stickers>'+STICKERS.map(v=>'<button type=button data-act="stk11:'+v[0]+'" title="'+esc(v[1])+'"><img alt="'+esc(v[1])+'" src="'+esc(fileURL(v[3]+'.webp'))+'" draggable="false"></button>').join('')+'</div>':tray.plus11?'<div class=mx11plus>'+b('att11:sticker','🌸 이모티콘')+b('att11:photo','📷 사진')+b('att11:location','📍 위치')+(c.money?b('att11:money','💸 송금'):'')+'</div>':'';
-    return '<header>'+(s.names.length>1?b('list11','‹',false,'목록'):'')+'<b data-act="nick11" title="눌러서 이름 바꾸기">'+esc(shown11(n))+'</b>'+b('style11','말투',!!tray.style11||!!t.style,'문자 말투 메모')+b('call11',tray.call?'통화 끝':'📞',tray.call,'통화')+b('exit11','×',false,'닫기')+'</header>'+(tray.style11?'<textarea class=mx11style data-style11 maxlength=600 rows=3 placeholder="이 인물이 문자할 때 말투 (비우면 캐릭터 카드를 따라요)&#10;예) 반말, 짧게 끊어 말함, 걱정되면 오히려 퉁명스러움">'+esc(t.style||'')+'</textarea><textarea class=mx11style data-sum11 maxlength=400 rows=2 placeholder="이 인물이 꼭 기억할 것 (오래된 문자 대신)&#10;예) 지난주에 크게 싸우고 아직 화해 안 함">'+esc(t.sum||'')+'</textarea>':'')+(Array.isArray(tray.pick11)?'<div class=mx11pickbar><span>'+tray.pick11.length+'개 골랐어요</span>'+b('pickdel11','지우기')+b('pickx11','취소')+'</div>':'')+'<div class=mx11log>'+(history||'<small>아직 주고받은 연락이 없어요.</small>')+(tray.pending?'<p class=mx11typing>'+esc(shown11(n))+' 입력 중…</p>':'')+'</div>'+(tray.err11?'<small class=mx11err>'+esc(tray.err11)+'</small>':'')+plus+'<div class=mx11write>'+(tray.call?'':b('plus11','＋',tray.plus11,'사진 · 위치 · 송금'))+'<textarea maxlength=1200 rows=2 placeholder="'+(tray.call?'할 말':'메시지')+'"></textarea>'+b('send11',tray.pending?'…':'보내기')+'</div><footer>'+b(waiting?'reply11':'first11',waiting?'답장 받기':'먼저 연락 받기')+'<small>보낼 때마다 AI 1회</small></footer>';
+    return '<header>'+(s.names.length>1?b('list11','‹',false,'목록'):'')+'<b data-act="nick11" title="눌러서 이름 바꾸기">'+esc(shown11(n))+'</b>'+b('style11','말투',!!tray.style11||!!t.style,'문자 말투 메모')+b('call11',tray.call?'통화 끝':'📞',tray.call,'통화')+b('exit11','×',false,'닫기')+'</header>'+(tray.style11?'<textarea class=mx11style data-style11 maxlength=600 rows=3 placeholder="이 인물이 문자할 때 말투 (비우면 캐릭터 카드를 따라요)&#10;예) 반말, 짧게 끊어 말함, 걱정되면 오히려 퉁명스러움">'+esc(t.style||'')+'</textarea><textarea class=mx11style data-sum11 maxlength=400 rows=2 placeholder="이 인물이 꼭 기억할 것 (오래된 문자 대신)&#10;예) 지난주에 크게 싸우고 아직 화해 안 함">'+esc(t.sum||'')+'</textarea>':'')+(Array.isArray(tray.pick11)?'<div class=mx11pickbar><span>'+(tray.pick11.length<2?'첫 말과 끝 말을 고르면 사이도 골라져요':tray.pick11.length+'개 골랐어요')+'</span>'+(tray.pick11.length>=2&&Math.max(...tray.pick11)-Math.min(...tray.pick11)+1>tray.pick11.length?b('pickrange11','사이 모두'):'')+b('pickdel11','지우기')+b('pickx11','취소')+'</div>':'')+'<div class=mx11log>'+(history||'<small>아직 주고받은 연락이 없어요.</small>')+(tray.pending?'<p class=mx11typing>'+esc(shown11(n))+' 입력 중…</p>':'')+'</div>'+(tray.err11?'<small class=mx11err>'+esc(tray.err11)+'</small>':'')+plus+'<div class=mx11write>'+(tray.call?'':b('plus11','＋',tray.plus11,'사진 · 위치 · 송금'))+'<textarea maxlength=1200 rows=2 placeholder="'+(tray.call?'할 말':'메시지')+'"></textarea>'+b('send11',tray.pending?'…':'보내기')+'</div><footer>'+b(waiting?'reply11':'first11',waiting?'답장 받기':'먼저 연락 받기')+'<small>보낼 때마다 AI 1회</small></footer>';
 }
 function showPhone(screen){
     if(!active()||!s.names.length)return tell('장면에서 인물을 먼저 추가해 주세요.');
@@ -981,6 +981,7 @@ phoneBox.addEventListener('click',e=>{
     if(a==='pickstart11'){tray.pick11=[Number(k)];tray.sel11=null;showPhone()}
     if(a==='pick11'){const j=Number(k),p=tray.pick11||[];tray.pick11=p.includes(j)?p.filter(v=>v!==j):[...p,j];showPhone()}
     if(a==='pickx11'){tray.pick11=null;showPhone()}
+    if(a==='pickrange11'&&tray.pick11?.length>=2){const lo=Math.min(...tray.pick11),hi=Math.max(...tray.pick11);tray.pick11=Array.from({length:hi-lo+1},(_,j)=>lo+j);showPhone()}
     if(a==='pickdel11'&&!tray.pending&&tray.pick11?.length){
         const gone=new Set(tray.pick11);
         t.log=t.log.filter((_,j)=>!gone.has(j));
@@ -1764,7 +1765,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.6.9';
+    root.dataset.version='0.7.0';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
