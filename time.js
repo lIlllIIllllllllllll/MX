@@ -156,7 +156,19 @@ export function skipTo(now, days, clock) {
 export function markedSkip(text, now) {
     const m = String(text ?? '').trim().match(/^[(\[*【<〈]+\s*([^()\[\]*【】<>〈〉\n]{1,24}?)\s*[)\]*】>〉]+/);
     if (!m || /ooc|지시|메모/i.test(m[1]) || !/뒤|후|지나|다음\s*날|이튿날|내일|모레|아침|점심|저녁|밤|새벽|later|next|tomorrow|morning|evening|night/i.test(m[1])) return null;
-    return skipTo(now, m[1], m[1]);
+    const rel = relSkip(m[1]);
+    return rel ? now + rel : skipTo(now, m[1], m[1]);
+}
+// '2시간 뒤', '30분 후', '한 시간 반 뒤', '잠시 후', '3 hours later' : 지금부터 몇 분 뒤인지. 날짜 단위면 0
+const KNUM = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 열두: 12 };
+export function relSkip(text) {
+    const t = String(text ?? '');
+    if (/잠시|잠깐|조금\s*(?:뒤|후)|a\s*bit\s*later/i.test(t)) return 30;
+    if (/한참|몇\s*시간|a\s*few\s*hours/i.test(t)) return 180;
+    const m = t.match(/(\d+(?:\.\d+)?|열두|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(시간|분)\s*(반)?\s*(?:뒤|후|지나)/) || t.match(/(\d+(?:\.\d+)?)\s*(hours?|hrs?|minutes?|mins?)\s*later/i);
+    if (!m) return 0;
+    const n = Number(m[1]) || KNUM[m[1]] || 0, hour = /시간|h/i.test(m[2]);
+    return Math.round(n * (hour ? 60 : 1) + (m[3] && hour ? 30 : 0));
 }
 
 // ── 반복 일정 ──

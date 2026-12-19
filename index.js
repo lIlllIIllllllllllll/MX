@@ -674,7 +674,7 @@ function toolrow() {
     if (translator.previousElementSibling !== input)
         input.after(translator);
     buttons.innerHTML = ib('plus', 'plus', '내 상태 · 작가 노트 · 장면 지시 · OOC') + (c.independentPhone!==false && s.names.length ? b('phone11','✉'+(unread11()?' '+unread11():''),phoneBox.open,'연락') : '');
-    buttons.querySelector('button').classList.toggle('active', plus || ooc || !!s.pulse);
+    buttons.querySelector('button').classList.toggle('active', !!plus || ooc || !!s.pulse || !!s.skipNext);
     translator.innerHTML = ib('tr', 'tr', '입력 번역' + (paid() ? ' · AI 1회' : ''));
     bar.hidden = false;
 }
@@ -848,16 +848,22 @@ const shown11=n=>thread11(n).nick||alias(s,n)||n;
 const unread11=()=>(ctx().chatMetadata?.mx11Threads||[]).filter(t=>s.names.includes(t.name)).reduce((a,t)=>a+(t.unread||0),0);
 // 특수 메시지 : [photo] [voice] [location] [gift] [money] (한국어 태그도 받는다)
 const KIND11={photo:['📷','사진'],사진:['📷','사진'],voice:['🎤','음성 메시지'],음성:['🎤','음성 메시지'],location:['📍','위치'],위치:['📍','위치'],gift:['🎁','선물'],선물:['🎁','선물'],money:['💸','송금'],송금:['💸','송금']};
+// 미트볼콘 이모티콘 : [이름, 화면 이름, AI에게 알려 줄 뜻, 그림]
+const STICKERS=[['hi','안녕','waving hello','meatcon/hi'],['heart','하트','love, affection','meatcon/heart'],['happy','신남','excited, happy','mascot_happy'],['proud','뿌듯','proud, smug','meatcon/proud'],['tongue','메롱','teasing','meatcon/tongue'],['party','축하','celebrating','mascot_party'],['gasp','헉','shocked','meatcon/gasp'],['surprise','놀람','surprised','mascot_surprise'],['think','생각','thinking, hmm','mascot_think'],['focus','바빠','busy, focused','meatcon/focus'],['pray','부탁','please, begging','meatcon/pray'],['sad','슬픔','sad','meatcon/sad'],['sulk','삐짐','pouting, sulking','meatcon/sulk'],['blank','멍','speechless','meatcon/blank'],['roll','데굴','bored, rolling around','meatcon/roll'],['box','숨기','hiding, shy','meatcon/box'],['groom','단장','getting ready','meatcon/groom'],['blanket','이불','sleepy, cozy','meatcon/blanket'],['sleep','잘자','good night','mascot_sleep']];
+const sticker11=k=>STICKERS.find(x=>x[0]===String(k||'').trim().toLowerCase());
 function kind11(text){
+    const st=String(text||'').match(/^\[(?:sticker|이모티콘)\]\s*(\S+)/i);
+    if(st&&sticker11(st[1]))return {k:['🌸','이모티콘'],sticker:sticker11(st[1]),body:''};
     const m=String(text||'').match(/^\[(photo|voice|location|gift|money|사진|음성|위치|선물|송금)\]\s*(.*)$/is);
     return m?{k:KIND11[m[1].toLowerCase()]||KIND11[m[1]],body:m[2]}:null;
 }
-const preview11=m=>{const x=kind11(m.text);return x?x.k[0]+' '+(x.k[1]==='송금'?x.body:x.k[1]):m.text};
-function bubble11(m,i,log){
+const preview11=m=>{const x=kind11(m.text);return x?x.sticker?'(이모티콘) '+x.sticker[1]:x.k[0]+' '+(x.k[1]==='송금'?x.body:x.k[1]):m.text};
+function bubble11(m,i,log,fresh){
     const x=kind11(m.text),answered=m.me&&log.slice(i+1).some(v=>!v.me),last=i===log.length-1;
+    if(x?.sticker)return '<div class="mx11msg mx11sticker '+(m.me?'out':'')+(fresh?' new':'')+'"'+(!tray.pending&&(m.me||last)?(m.me?' data-act="del11:'+i+'" title="눌러서 지우기"':' data-act="redo11" title="눌러서 다시 받기"'):'')+'><img alt="'+esc(x.sticker[1])+'" src="'+esc(fileURL(x.sticker[3]+'.webp'))+'" draggable="false"><small>'+(m.me&&!answered&&!m.read?'<em>1</em> ':'')+esc(m.t!=null?fmt(m.t):'')+'</small></div>';
     const body=x?'<b class=mx11tag>'+x.k[0]+' '+esc(x.k[1])+'</b>'+(x.body?esc(x.k[1]==='송금'?Number(String(x.body).replace(/\D/g,'')).toLocaleString()+unit52():x.body):''):esc(m.text);
     const act=!tray.pending&&(m.me?' data-act="del11:'+i+'" title="눌러서 지우기"':last?' data-act="redo11" title="눌러서 다시 받기"':'');
-    return '<div class="mx11msg '+(m.me?'out':'')+(x?' rich':'')+'"'+act+'>'+body+(m.react?'<i class=mx11react>'+esc(m.react)+'</i>':'')+'<small>'+(m.me&&!answered&&!m.read?'<em>1</em> ':'')+esc(m.t!=null?fmt(m.t):String(m.at||'').slice(11))+(m.call?' · 통화':'')+(m.me&&m.read&&!answered?' · 읽음':'')+(m.story?' · 본편':'')+'</small></div>'+(m.plan?'<div class=mx11invite>'+esc(m.plan.join(' · '))+b('accept11:'+i,m.accepted?'달력 보기':'약속 수락')+'</div>':'');
+    return '<div class="mx11msg '+(m.me?'out':'')+(x?' rich':'')+(fresh?' new':'')+'"'+act+'>'+body+(m.react?'<i class=mx11react>'+esc(m.react)+'</i>':'')+'<small>'+(m.me&&!answered&&!m.read?'<em>1</em> ':'')+esc(m.t!=null?fmt(m.t):String(m.at||'').slice(11))+(m.call?' · 통화':'')+(m.me&&m.read&&!answered?' · 읽음':'')+(m.story?' · 본편':'')+'</small></div>'+(m.plan?'<div class=mx11invite>'+esc(m.plan.join(' · '))+b('accept11:'+i,m.accepted?'달력 보기':'약속 수락')+'</div>':'');
 }
 function listView11(){
     const rows=s.names.map((n,i)=>{
@@ -870,13 +876,16 @@ function chatView11(){
     const n=s.names[tray.who]||s.names[0],t=thread11(n),last=t.log.at(-1);
     if(t.unread){t.unread=0;ctx().saveMetadataDebounced();toolrow()}
     let day0='';
+    // 새로 온 말만 톡 튀어나오게 : 이 방에서 지난번까지 그린 개수를 기억한다
+    const seen=(tray.seen11??={})[n];
     const history=t.log.map((m,i)=>{
         const d=m.t!=null?dateOf(m.t):String(m.at||'').slice(0,10),sep=d!==day0?'<p class=mx11day>'+esc(d===dateOf(s.now)?'오늘':d.slice(5).replace('-','월 ')+'일')+'</p>':'';
         day0=d;
-        return sep+bubble11(m,i,t.log);
+        return sep+bubble11(m,i,t.log,seen!=null&&i>=seen);
     }).join('');
+    tray.seen11[n]=t.log.length;
     const waiting=last?.me&&!last.read;
-    const plus=tray.plus11?'<div class=mx11plus>'+b('att11:photo','📷 사진')+b('att11:location','📍 위치')+(c.money?b('att11:money','💸 송금'):'')+'</div>':'';
+    const plus=tray.plus11==='sticker'?'<div class=mx11stickers>'+STICKERS.map(v=>'<button type=button data-act="stk11:'+v[0]+'" title="'+esc(v[1])+'"><img alt="'+esc(v[1])+'" src="'+esc(fileURL(v[3]+'.webp'))+'" draggable="false"></button>').join('')+'</div>':tray.plus11?'<div class=mx11plus>'+b('att11:sticker','🌸 이모티콘')+b('att11:photo','📷 사진')+b('att11:location','📍 위치')+(c.money?b('att11:money','💸 송금'):'')+'</div>':'';
     return '<header>'+(s.names.length>1?b('list11','‹',false,'목록'):'')+'<b data-act="nick11" title="눌러서 이름 바꾸기">'+esc(shown11(n))+'</b>'+b('call11',tray.call?'통화 끝':'📞',tray.call,'통화')+b('exit11','×',false,'닫기')+'</header><div class=mx11log>'+(history||'<small>아직 주고받은 연락이 없어요.</small>')+(tray.pending?'<p class=mx11typing>'+esc(shown11(n))+' 입력 중…</p>':'')+'</div>'+(tray.err11?'<small class=mx11err>'+esc(tray.err11)+'</small>':'')+plus+'<div class=mx11write>'+(tray.call?'':b('plus11','＋',tray.plus11,'사진 · 위치 · 송금'))+'<textarea maxlength=1200 rows=2 placeholder="'+(tray.call?'할 말':'메시지')+'"></textarea>'+b('send11',tray.pending?'…':'보내기')+'</div><footer>'+b(waiting?'reply11':'first11',waiting?'답장 받기':'먼저 연락 받기')+'<small>보낼 때마다 AI 1회</small></footer>';
 }
 function showPhone(screen){
@@ -918,6 +927,8 @@ phoneBox.addEventListener('click',e=>{
         const v=prompt('연락처에 보일 이름 (비우면 원래 이름)',t.nick||'');
         if(v!=null){t.nick=cut(v,30);ctx().saveMetadataDebounced();showPhone()}
     }
+    if(a==='att11'&&k==='sticker'){tray.plus11='sticker';return showPhone()}
+    if(a==='stk11'&&!tray.pending&&sticker11(k)){push11(t,{me:true,text:'[sticker] '+k});tray.plus11=false;return showPhone()}
     if(a==='att11'&&!tray.pending){
         const ask={photo:'보낼 사진 설명',location:'보낼 장소',money:'보낼 금액'}[k];
         const v=prompt(ask,k==='location'?s.place||'':'');
@@ -1004,8 +1015,8 @@ function phonePrompt11(who,t,mode,call){
         'Now: '+dateOf(s.now)+' '+fmt(s.now)+'.'
     ].filter(Boolean).join('\n');
     const systemPrompt='You are '+who+', '+(call?'on a voice call with '+user:'texting '+user)+'. Stay fully in character.\n'+sheet+'\n'+
-        (call?'Write only what you say out loud next: one to three short spoken lines.':'Write only the texts you send next: one to three short texts, typed the way you type. A text may instead be "[photo] what it shows", "[voice] what you say in a voice message", "[location] a place", "[gift] a gift or coupon" or "[money] an amount", each only when it truly fits; a photo now and then, more often when asked for one. To react to their last text with one emoji, add "react":"emoji".')+
-        '\nIn the thread, '+user+'\'s lines may also be [photo], [location] or [money] (money already sent to you).'+
+        (call?'Write only what you say out loud next: one to three short spoken lines.':'Write only the texts you send next: one to three short texts, typed the way you type. A text may instead be "[photo] what it shows", "[voice] what you say in a voice message", "[location] a place", "[gift] a gift or coupon" or "[money] an amount", each only when it truly fits; a photo now and then, more often when asked for one. A text may also be "[sticker] name", one of these cute stickers: '+STICKERS.map(x=>x[0]+' ('+x[2]+')').join(', ')+'. Send stickers only if it suits how you text: a warm, playful or clingy texter may use them often, a reserved one rarely, and a blunt, curt or cold one never. To react to their last text with one emoji, add "react":"emoji".')+
+        '\nIn the thread, '+user+'\'s lines may also be [photo], [location], [sticker] or [money] (money already sent to you).'+
         '\nYou have your own life and are not waiting on '+user+': you may answer short, tease, change the subject or refuse. Remember the whole thread, and from the story only what you saw or were told.'+
         (mode==='first'?'\nNobody asked you to write: you are reaching out to '+user+' first, right now, about something from your own day or something left hanging between you two.':'')+
         (call?'':'\nIf you would not answer right now (asleep, busy, sulking), return an empty list.')+
@@ -1325,7 +1336,7 @@ function calendar() {
         '10분',
         '30분',
         '60분'
-    ]) + (s.times.length ? '<div class=mx-times><b>시간이 넘어간 기록</b>' + s.times.map((x, i) => '<div class=mx-ev><label class=mx-tpick><input type=checkbox class=mx-tsel data-t="' + i + '" aria-label="고르기"><em>' + (x.at == null ? '직접' : '#' + x.at) + '</em></label><span>' + stamp(x.from) + ' → ' + stamp(x.to) + '</span>' + b('undoTime:' + i, '되돌리기') + '</div>').reverse().join('') + row(b('timesAll', '모두 선택'), b('timesDel', '선택 지우기', false, '기록만 지우고 시간은 그대로 둬요')) + '<small>되돌리면 그 뒤에 ‘사흘 뒤’처럼 적힌 일정도 같이 옮겨요.</small></div>' : '') + '<small>글 맨 앞에 (다음 날 아침), [사흘 뒤]처럼 적으면 그만큼 시간을 넘겨요.</small>') + box('<h3>표시와 주기</h3>' + toggle('명절 · 공휴일', 'holidays', c.holidays) + toggle('일정 알림', 'remind', c.remind) + input('생리 시작한 날 (며칠)', 'cycleDay', s.cycle ? Number(s.cycle.slice(8)) : '', 'number') + input('간격 (일)', 'interval', s.interval, 'number') + input('기간 (일)', 'days', s.days, 'number'));
+    ]) + (s.times.length ? '<div class=mx-times><b>시간선</b><small>지금 · ' + esc(stamp(s.now)) + '</small>' + s.times.map((x, i) => '<div class="mx-ev mx-tl"><label class=mx-tpick><input type=checkbox class=mx-tsel data-t="' + i + '" aria-label="고르기"><em>' + (x.to > x.from ? '⏩ ' : '⏪ ') + esc(gapKo(Math.abs(x.to - x.from))) + '</em></label><span>' + stamp(x.from) + ' → ' + stamp(x.to) + '<small>' + (x.at == null ? '직접 옮김' : '답 #' + x.at) + (x.place ? ' · ' + esc(x.place) : '') + '</small></span>' + (x.at != null ? b('jump:' + x.at, '보기') : '') + b('undoTime:' + i, '되돌리기') + '</div>').reverse().join('') + row(b('timesAll', '모두 선택'), b('timesDel', '선택 지우기', false, '기록만 지우고 시간은 그대로 둬요')) + '<small>되돌리면 그 뒤에 ‘사흘 뒤’처럼 적힌 일정도 같이 옮겨요.</small></div>' : '') + '<small>글 맨 앞에 (다음 날 아침), (2시간 뒤)처럼 적거나 입력칸 ＋의 ⏩ 시간 넘기기로 고르면 다음 답이 그때부터 시작해요.</small>') + box('<h3>표시와 주기</h3>' + toggle('명절 · 공휴일', 'holidays', c.holidays) + toggle('일정 알림', 'remind', c.remind) + input('생리 시작한 날 (며칠)', 'cycleDay', s.cycle ? Number(s.cycle.slice(8)) : '', 'number') + input('간격 (일)', 'interval', s.interval, 'number') + input('기간 (일)', 'days', s.days, 'number'));
 }
 const stops = () => (s.route || '').split(/→|->|,/).map(x => x.trim()).filter(Boolean);
 
@@ -1654,7 +1665,8 @@ function controls() {
     bar.innerHTML = ooc ? '<div class=mx-ooc><b>OOC</b><span>이야기는 멈춰 있어요</span>' + toggle('상태 전달', 'pass', pass) + b('ooc', '끝내기') + '</div>' : choices;
     const shared = s.secrets.filter(x => x.kind === '둘만' && !x.open).length;
     if(plus==='self'){pop.innerHTML=self57();showAffinity60();$('who57').onchange=showAffinity60;}
-    else if(plus) pop.innerHTML='<div class=mx-plus>'+b('self57',s.pulse?'♥ 내 상태 · 예약됨':'♡ 내 상태')+b('note','작가 노트 · 장면 지시')+b('ooc',ooc?'OOC 끝내기':'OOC로 말하기',ooc)+'</div>';
+    else if(plus==='skip') pop.innerHTML='<div class=mx-skip><header><b>⏩ 시간 넘기기</b><small>다음 답이 그때부터 시작해요</small>'+b('plus','닫기')+'</header><div>'+SKIPS.map(v=>b('skip:'+SKIPS.indexOf(v),v,s.skipNext===v)).join('')+'</div>'+(s.skipNext?b('skip:-1','넘기지 않기'):'')+'</div>';
+    else if(plus) pop.innerHTML='<div class=mx-plus>'+b('self57',s.pulse?'♥ 내 상태 · 예약됨':'♡ 내 상태')+b('skipMenu',s.skipNext?'⏩ '+s.skipNext+' · 예약됨':'⏩ 시간 넘기기',!!s.skipNext)+b('note','작가 노트 · 장면 지시')+b('ooc',ooc?'OOC 끝내기':'OOC로 말하기',ooc)+'</div>';
     else if (editor)
         pop.innerHTML = '<header>' + icon('note') + '<b>작가 노트 · 장면 지시</b>' + ib('note', 'close', '닫기') + '</header>' + [
             [
@@ -1685,7 +1697,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.6.5';
+    root.dataset.version='0.6.6';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
@@ -2368,6 +2380,17 @@ function extraPage() {
     ]) + input('목표 글자 수', 'c.target', c.target, 'number'));
 }
 
+// 시간 넘기기 : 글 맨 앞의 (다음 날 아침) 같은 표시나 ＋ 메뉴에서 고른 건너뛰기를 AI에게 먼저 알린다
+const SKIPS = ['30분 뒤', '2시간 뒤', '저녁', '밤', '다음 날 아침', '사흘 뒤', '일주일 뒤'];
+function skipHint() {
+    if (!typedNow || c.step || !c.auto) return '';
+    const typed = $('send_textarea')?.value || ctx().chat?.findLast(x => x.is_user)?.mes || '';
+    const to = markedSkip(typed, s.now) || (s.skipNext ? markedSkip('(' + s.skipNext + ')', s.now) : null);
+    if (!to) return '';
+    return 'Time skip: this reply opens at ' + dateOf(to) + ' ' + fmt(to) + ', ' + gapEn(to - s.now) + ' after the last scene. Start there with a light touch of what changed in between; do not replay the gap. Give jump:[' + Math.round((toMin(dateOf(to)) - toMin(dateOf(s.now))) / 1440) + ',"' + fmt(to) + '"] in PETAL.';
+}
+const gapEn = n => n >= 2880 ? Math.round(n / 1440) + ' days' : n >= 1440 ? 'a day' : n >= 120 ? Math.round(n / 60) + ' hours' : n >= 60 ? 'an hour' : n + ' minutes';
+const gapKo = n => n >= 1440 ? Math.round(n / 1440) + '일' : n >= 60 ? Math.round(n / 60 * 10) / 10 + '시간' : n + '분';
 function moreHint() {
     // s.seen은 50개에서 멈추므로 턴 수는 따로 센다
     const turns = s.turns || 0, skip = c.freq === '두 턴마다' && turns % 2 || c.freq === '세 턴마다' && turns % 3;
@@ -2396,6 +2419,7 @@ function moreHint() {
             가끔: 'now and then',
             자주: 'often'
         }[c.contact] || 'now and then') + '.' + (sms && !s.line ? ' Texts in ' + sms + '.' : '') : '',
+        skipHint(),
         ...touchLines(s, c),
         ...phoneNotes(),
         !s.quiet && c.encounters ? 'Small, fitting moments that move the relationship are welcome.' : '',
@@ -2706,6 +2730,21 @@ async function act(e) {
         helper = {};
         person = s.last = i;
         go('인물');
+        return;
+    }
+    if (a === 'skipMenu') {
+        plus = 'skip';
+        controls();
+        requestAnimationFrame(notePopup);
+        return;
+    }
+    if (a === 'skip') {
+        remember('시간 넘기기 예약');
+        s.skipNext = i >= 0 ? SKIPS[i] || '' : '';
+        plus = false;
+        persist();
+        controls();
+        if (s.skipNext) tell('⏩ 다음 답은 ' + s.skipNext + '부터 시작해요');
         return;
     }
     if (a === 'plus') {
@@ -3619,6 +3658,9 @@ function setup() {
                 before: undefined
             });
         const reply = parse(m.mes), changes = cont ? parse('<!--PETAL ' + blocks.at(-1)[1] + '-->').data : reply.data;
+        // AI가 흐른 시간을 빠뜨리면 글 길이로 몇 분 흐른 걸로 본다 (시간이 멈춰 있지 않게)
+        if (c.auto && !c.step && reply.found && !cont && (changes.minutes == null || changes.minutes === '') && !Array.isArray(changes.jump))
+            changes.minutes = clamp(Math.round(reply.body.length / 150), 1, 20);
         if (reply.found)
             s.got = token;
         if(changes.people?.name) changes.people=[changes.people];
@@ -3663,8 +3705,11 @@ function setup() {
         }
         // 사용자가 글 맨 앞에 '(다음 날 아침)'처럼 적었는데 AI가 시간을 안 넘겼으면 여기서 넘긴다
         const userAt = ctx().chat.slice(0, Number(id)).findLastIndex(x => x.is_user);
+        const queued = !replay && !view && !cont && s.skipNext ? markedSkip('(' + s.skipNext + ')', s.now) : null;
+        if (!replay && !view && !cont)
+            s.skipNext = '';
         if (c.auto && !c.step && !Array.isArray(changes.jump) && userAt >= 0 && s.skipAt !== userAt) {
-            const to = markedSkip(last, s.now);
+            const to = markedSkip(last, s.now) || queued;
             if (to) {
                 moveTime(s, to, Number(id));
                 s.skipAt = userAt;

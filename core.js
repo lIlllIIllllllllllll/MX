@@ -145,6 +145,7 @@ export const initial = () => ({
     ],
     quiet: false,
     talkLock: false,
+    skipNext: '',
     mode: 0,
     picks: [
         [],
@@ -382,7 +383,7 @@ export function prompt(s, c, ooc, pass, dice, recent) {
         if (required.length) out.push('PETAL: for each present non-user character include people with exact name and ALL numeric deltas ' + required.join(',') + ' every turn (0 when unchanged, never totals). Give why for any change.');
 
         out.push('Use Korean for weather and place (transliterate proper names), clothing and body even if the story is in another language.');
-        schema.push('minutes:elapsed in this reply (not plans/flashbacks)' + (c.step ? '' : ' or jump:[days later,"HH:MM"] if the scene skips ahead') + ',place,weather (both in Korean)');
+        schema.push('minutes:number of minutes that passed in this reply, required every reply (talk takes a few minutes, travel or tasks longer; not plans or flashbacks)' + (c.step ? '' : ' or jump:[days later,"HH:MM"] if the scene skips ahead') + ',place,weather (both in Korean)');
         if (c.plan)
             schema.push('event:[day as said (tomorrow, in 3 days, next Fri, 12-25…),AM/PM/any,Korean title,exact 24h HH:MM or null] for a plan, including agreed changes. Reuse the same title verbatim on reschedule. Return ALL dated commitments (including dated pledges) separately as event:[[...],[...]]. Never omit an explicit meeting time. promise:Korean pledge with no date (use only 비밀 지키기 for confidentiality, no details),kept:[listed promises just kept or dropped]');
         if (c.money)
@@ -469,15 +470,16 @@ export function moveTime(s, to, at = null) {
         last.to = to;
         if (last.from === to)
             s.times.pop();
-    } else if (Math.abs(to - s.now) >= 180 || dateOf(to) !== dateOf(s.now))
+    } else if (Math.abs(to - s.now) >= 60 || dateOf(to) !== dateOf(s.now))
         s.times = [
             ...s.times || [],
             {
                 from: s.now,
                 to,
-                at
+                at,
+                place: s.place || ''
             }
-        ].slice(-12);
+        ].slice(-20);
     s.now = to;
 }
 export function shiftTime(s, delta, sinceAt = null) {
@@ -816,6 +818,13 @@ export function consumePulse(s){
     }
     delete s.pulse;
 }
+// AI가 minutes를 '5분', '1h', '2시간'처럼 글로 적어도 분으로 읽는다
+export function minutesOf(v) {
+    if (typeof v === 'number') return v;
+    const t = String(v ?? ''), n = parseFloat(t.replace(/[^\d.]/g, ''));
+    if (!Number.isFinite(n)) return 0;
+    return /시간|hour|hr|\dh\b/i.test(t) ? n * 60 : /일|day/i.test(t) ? n * 1440 : n;
+}
 export function apply(s, c, d, at = null, input='') {
     const arr = v => Array.isArray(v) ? v : [];
     const riskKo = { safe: '안전', risky: '모험', costly: '대가', 안전: '안전', 모험: '모험', 대가: '대가' };
@@ -825,11 +834,11 @@ export function apply(s, c, d, at = null, input='') {
     ]);
     if (!c.auto) return consumePulse(s);
     const previousPlace = s.place;
-    let next = s.now + Math.floor(c.step || clamp(d.minutes, 0, 525600));
+    let next = s.now + Math.floor(c.step || clamp(minutesOf(d.minutes), 0, 525600));
     if (!c.step && Array.isArray(d.jump)) {
         const to = skipTo(s.now, d.jump[0], d.jump[1]);
         if (to)
-            next = to + Math.floor(clamp(d.minutes, 0, 180));
+            next = to + Math.floor(clamp(minutesOf(d.minutes), 0, 180));
         else
             issue(s, '시간 건너뛰기를 읽지 못해서 그대로 뒀어요 · ' + cut(String(d.jump), 40), at);
     }

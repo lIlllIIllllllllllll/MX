@@ -4511,3 +4511,38 @@ body.sp-layout[data-mx-dock="3"]{
 #mx11phone .mx11react{position:absolute;left:-8px;bottom:-8px;font-style:normal;font-size:15px}
 #mx11phone footer{margin:0}
 @media(max-width:600px){#mx11phone{width:100vw;border-left:0}}
+/* 연락 : 이모티콘 */
+#mx11phone .mx11sticker{background:transparent!important;padding:2px;box-shadow:none}
+#mx11phone .mx11sticker img{display:block;width:96px;height:96px;object-fit:contain}
+#mx11phone .mx11sticker small{text-align:right}
+#mx11phone .mx11stickers{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:4px;max-height:190px;overflow:auto;background:#fdf1f5;border-radius:12px;padding:6px}
+#mx11phone .mx11stickers button{background:transparent;padding:3px;border-radius:10px}
+#mx11phone .mx11stickers button:hover{background:#f5cfdd}
+#mx11phone .mx11stickers img{width:100%;aspect-ratio:1;object-fit:contain}
+#mx11phone .mx11typing:after{content:'';display:inline-block;width:18px;height:6px;margin-left:4px;background:radial-gradient(circle,#b46482 2.5px,transparent 3px) 0 50%/6px 6px repeat-x}
+#sp-pop .mx-skip header{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+#sp-pop .mx-skip header small{flex:1;opacity:.75}
+#sp-pop .mx-skip>div{display:flex;flex-wrap:wrap;gap:5px}
+#sp-root .mx-tl{position:relative;padding-left:14px;border-left:2px solid #e3b3c4;margin-left:6px}
+#sp-root .mx-tl:before{content:'';position:absolute;left:-6px;top:13px;width:10px;height:10px;border-radius:50%;background:#c76a8c;box-shadow:0 0 0 3px #fff6f8}
+#sp-root .mx-tl span small{display:block;opacity:.7;font-size:11px}
+@media(prefers-reduced-motion:no-preference){
+#mx11phone[open]{animation:mx11slide .32s cubic-bezier(.2,.9,.3,1.1)}
+@keyframes mx11slide{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+#mx11phone .mx11msg.new{animation:mx11pop .28s cubic-bezier(.3,1.4,.5,1) both;transform-origin:left bottom}
+#mx11phone .mx11msg.out{transform-origin:right bottom}
+@keyframes mx11pop{from{transform:scale(.6) translateY(8px);opacity:0}to{transform:none;opacity:1}}
+#mx11phone .mx11sticker.new img{animation:mx11wiggle .7s ease-out .1s both}
+@keyframes mx11wiggle{0%{transform:scale(.3) rotate(-12deg)}55%{transform:scale(1.12) rotate(6deg)}75%{transform:scale(.96) rotate(-3deg)}100%{transform:none}}
+#mx11phone .mx11stickers button:hover img{animation:mx11bob .5s ease-in-out infinite alternate}
+@keyframes mx11bob{to{transform:translateY(-4px) rotate(4deg)}}
+#mx11phone .mx11row{animation:mx11fade .3s ease-out both}
+#mx11phone .mx11row:nth-child(2){animation-delay:.04s}#mx11phone .mx11row:nth-child(3){animation-delay:.08s}#mx11phone .mx11row:nth-child(n+4){animation-delay:.12s}
+@keyframes mx11fade{from{transform:translateX(12px);opacity:0}to{transform:none;opacity:1}}
+#mx11phone .mx11row>em{animation:mx11beat 1.6s ease-in-out infinite}
+@keyframes mx11beat{0%,100%{transform:none}50%{transform:scale(1.15)}}
+#mx11phone .mx11msg.new .mx11react{animation:mx11wiggle .6s ease-out both}
+#mx11phone .mx11typing:after{animation:mx11dots 1s steps(3) infinite}
+@keyframes mx11dots{from{width:6px}to{width:24px}}
+#mx11phone .mx11plus,#mx11phone .mx11stickers{animation:mx11fade .22s ease-out both}
+}
