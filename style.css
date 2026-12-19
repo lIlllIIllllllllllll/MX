@@ -4559,3 +4559,10 @@ body.sp-layout[data-mx-dock="3"]{
 #mx11phone .mx11pickbar span{flex:1;font-size:12px}
 #mx11phone .mx11style{width:100%;min-height:44px;font-size:12px}
 @media(prefers-reduced-motion:no-preference){#mx11phone .mx11tools{animation:mx11fade .18s ease-out both}}
+#mx11phone .mx11stktabs{display:flex;gap:4px}
+#mx11phone .mx11stktabs button{font-size:12px;padding:3px 9px}
+#mx11phone .mx11stickers.pix{grid-template-columns:repeat(auto-fill,minmax(44px,1fr))}
+#mx11phone .mx11pix{display:grid;place-items:center}
+#mx11phone .mx11pix svg{width:100%;height:auto;image-rendering:pixelated}
+#mx11phone .mx11stickers .mx11pix svg{width:36px;height:36px}
+#mx11phone .mx11sticker .mx11pix svg{width:72px;height:72px}

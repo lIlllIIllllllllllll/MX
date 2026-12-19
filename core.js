@@ -49,6 +49,7 @@ export const defaults = {
     news: false,
     touch: false,
     touchRate: '가끔',
+    phoneScene: true,
     sideProfile: '',
     freq: '매번',
     target: 0,

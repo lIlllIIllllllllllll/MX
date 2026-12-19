@@ -105,6 +105,7 @@ const TIPS = {
     encounters: '관계가 움직일 만한 작은 사건을 가끔 넣어요.',
     news: '장면과 관련된 세상 소식을 가끔 넣어요.',
     touch: '연인이 된 인물이 가끔 몰래 내 폰을 만져요 · 연락처 이름, 달력, 쪽지, 지갑, 가방, 약속. AI를 따로 부르지 않아요. 연인 사이의 스킨십도 자연스럽게 허용해요.',
+    phoneScene: '연락하다가 인물이 찾아오거나 전화하는 등 직접 움직이면 본편 답이 한 번 저절로 이어져요. 가끔만, 성격과 관계에 맞을 때만이에요.',
     talkLock: '장면 전환과 행동 묘사를 줄이고 대사를 주고받는 위주로 가요. 사칭 살짝 · 롤플 대화에 좋아요.',
     touchRate: '몰래 만지는 빈도예요. 연달아 하지 않게 네 번은 쉬어요.',
     sideProfile: '연락창 · 도우미 · 첫 장면 읽기 · 추천곡 · 수치 보완을 이 연결로 보내요. 본편 연결은 그대로예요.',
@@ -850,7 +851,11 @@ const unread11=()=>(ctx().chatMetadata?.mx11Threads||[]).filter(t=>s.names.inclu
 const KIND11={photo:['📷','사진'],사진:['📷','사진'],voice:['🎤','음성 메시지'],음성:['🎤','음성 메시지'],location:['📍','위치'],위치:['📍','위치'],gift:['🎁','선물'],선물:['🎁','선물'],money:['💸','송금'],송금:['💸','송금']};
 // 미트볼콘 이모티콘 : [이름, 화면 이름, AI에게 알려 줄 뜻, 그림]
 const STICKERS=[['hi','안녕','waving hello','meatcon/hi'],['heart','하트','love, affection','meatcon/heart'],['happy','신남','excited, happy','mascot_happy'],['proud','뿌듯','proud, smug','meatcon/proud'],['tongue','메롱','teasing','meatcon/tongue'],['party','축하','celebrating','mascot_party'],['gasp','헉','shocked','meatcon/gasp'],['surprise','놀람','surprised','mascot_surprise'],['think','생각','thinking, hmm','mascot_think'],['focus','바빠','busy, focused','meatcon/focus'],['pray','부탁','please, begging','meatcon/pray'],['sad','슬픔','sad','meatcon/sad'],['sulk','삐짐','pouting, sulking','meatcon/sulk'],['blank','멍','speechless','meatcon/blank'],['roll','데굴','bored, rolling around','meatcon/roll'],['box','숨기','hiding, shy','meatcon/box'],['groom','단장','getting ready','meatcon/groom'],['blanket','이불','sleepy, cozy','meatcon/blanket'],['sleep','잘자','good night','mascot_sleep']];
-const sticker11=k=>STICKERS.find(x=>x[0]===String(k||'').trim().toLowerCase());
+// 무드렛 픽셀 표정 (상태창 표정과 같은 40개) : p-영어이름
+const PIXEL_EN=['calm','happy','relaxed','lively','hopeful','proud','confident','relieved','flutter','love','playful','touched','shy','miss','jealous','lonely','focus','inspired','curious','surprised','confused','dazed','bored','eager','sad','angry','tense','anxious','scared','annoyed','flustered','hurt','tired','sleepy','hungry','sick','cold','hot','uneasy','full'];
+const PIXELS=PIXEL_EN.map((e,i)=>['p-'+e,moodNames[i],e,null,i]);
+const sticker11=k=>{const v=String(k||'').trim().toLowerCase();return STICKERS.find(x=>x[0]===v)||PIXELS.find(x=>x[0]===v)};
+const stickerArt11=v=>v[3]?'<img alt="'+esc(v[1])+'" src="'+esc(fileURL(v[3]+'.webp'))+'" draggable="false">':'<span class=mx11pix role=img aria-label="'+esc(v[1])+'">'+face(v[4],2)+'</span>';
 function kind11(text){
     const st=String(text||'').match(/^\[(?:sticker|이모티콘)\]\s*(\S+)/i);
     if(st&&sticker11(st[1]))return {k:['🌸','이모티콘'],sticker:sticker11(st[1]),body:''};
@@ -867,7 +872,7 @@ function bubble11(m,i,log,fresh){
     const stamp='<small>'+(m.me&&!answered&&!m.read?'<em>1</em> ':'')+esc(m.t!=null?fmt(m.t):String(m.at||'').slice(11))+(m.call?' · 통화':'')+(m.me&&m.read&&!answered?' · 읽음':'')+(m.story?' · 본편':'')+(m.edited?' · 고침':'')+'</small>';
     let html;
     if(tray.edit11===i)html='<div class="mx11msg mx11editing '+(m.me?'out':'')+'"><textarea data-edit11 rows=3 maxlength=900>'+esc(m.text)+'</textarea><div>'+b('save11:'+i,'저장')+b('cancel11','취소')+'</div></div>';
-    else if(x?.sticker)html='<div class="'+cls+'"'+act+'><img alt="'+esc(x.sticker[1])+'" src="'+esc(fileURL(x.sticker[3]+'.webp'))+'" draggable="false">'+stamp+'</div>';
+    else if(x?.sticker)html='<div class="'+cls+'"'+act+'>'+stickerArt11(x.sticker)+stamp+'</div>';
     else{
         const body=x?'<b class=mx11tag>'+x.k[0]+' '+esc(x.k[1])+'</b>'+(x.body?esc(x.k[1]==='송금'?Number(String(x.body).replace(/\D/g,'')).toLocaleString()+unit52():x.body):''):esc(m.text);
         html='<div class="'+cls+'"'+act+'>'+body+(m.react?'<i class=mx11react>'+esc(m.react)+'</i>':'')+stamp+'</div>';
@@ -895,7 +900,7 @@ function chatView11(){
     }).join('');
     tray.seen11[n]=t.log.length;
     const waiting=last?.me&&!last.read;
-    const plus=tray.plus11==='sticker'?'<div class=mx11stickers>'+STICKERS.map(v=>'<button type=button data-act="stk11:'+v[0]+'" title="'+esc(v[1])+'"><img alt="'+esc(v[1])+'" src="'+esc(fileURL(v[3]+'.webp'))+'" draggable="false"></button>').join('')+'</div>':tray.plus11?'<div class=mx11plus>'+b('att11:sticker','🌸 이모티콘')+b('att11:photo','📷 사진')+b('att11:location','📍 위치')+(c.money?b('att11:money','💸 송금'):'')+'</div>':'';
+    const plus=tray.plus11==='sticker'?'<div class=mx11stktabs>'+b('stktab11:0','미트볼콘',!tray.stkTab11)+b('stktab11:1','무드렛',!!tray.stkTab11)+'</div><div class="mx11stickers'+(tray.stkTab11?' pix':'')+'">'+(tray.stkTab11?PIXELS:STICKERS).map(v=>'<button type=button data-act="stk11:'+v[0]+'" title="'+esc(v[1])+'">'+stickerArt11(v)+'</button>').join('')+'</div>':tray.plus11?'<div class=mx11plus>'+b('att11:sticker','🌸 이모티콘')+b('att11:photo','📷 사진')+b('att11:location','📍 위치')+(c.money?b('att11:money','💸 송금'):'')+'</div>':'';
     return '<header>'+(s.names.length>1?b('list11','‹',false,'목록'):'')+'<b data-act="nick11" title="눌러서 이름 바꾸기">'+esc(shown11(n))+'</b>'+b('style11','말투',!!tray.style11||!!t.style,'문자 말투 메모')+b('call11',tray.call?'통화 끝':'📞',tray.call,'통화')+b('exit11','×',false,'닫기')+'</header>'+(tray.style11?'<textarea class=mx11style data-style11 maxlength=600 rows=3 placeholder="이 인물이 문자할 때 말투 (비우면 캐릭터 카드를 따라요)&#10;예) 반말, 짧게 끊어 말함, 걱정되면 오히려 퉁명스러움">'+esc(t.style||'')+'</textarea><textarea class=mx11style data-sum11 maxlength=400 rows=2 placeholder="이 인물이 꼭 기억할 것 (오래된 문자 대신)&#10;예) 지난주에 크게 싸우고 아직 화해 안 함">'+esc(t.sum||'')+'</textarea>':'')+(Array.isArray(tray.pick11)?'<div class=mx11pickbar><span>'+(tray.pick11.length<2?'첫 말과 끝 말을 고르면 사이도 골라져요':tray.pick11.length+'개 골랐어요')+'</span>'+(tray.pick11.length>=2&&Math.max(...tray.pick11)-Math.min(...tray.pick11)+1>tray.pick11.length?b('pickrange11','사이 모두'):'')+b('pickdel11','지우기')+b('pickx11','취소')+'</div>':'')+'<div class=mx11log>'+(history||'<small>아직 주고받은 연락이 없어요.</small>')+(tray.pending?'<p class=mx11typing>'+esc(shown11(n))+' 입력 중…</p>':'')+'</div>'+(tray.err11?'<small class=mx11err>'+esc(tray.err11)+'</small>':'')+plus+'<div class=mx11write>'+(tray.call?'':b('plus11','＋',tray.plus11,'사진 · 위치 · 송금'))+'<textarea maxlength=1200 rows=2 placeholder="'+(tray.call?'할 말':'메시지')+'"></textarea>'+b('send11',tray.pending?'…':'보내기')+'</div><footer>'+b(waiting?'reply11':'first11',waiting?'답장 받기':'먼저 연락 받기')+'<small>보낼 때마다 AI 1회</small></footer>';
 }
 function showPhone(screen){
@@ -950,6 +955,7 @@ phoneBox.addEventListener('click',e=>{
         if(v!=null){t.nick=cut(v,30);ctx().saveMetadataDebounced();showPhone()}
     }
     if(a==='att11'&&k==='sticker'){tray.plus11='sticker';return showPhone()}
+    if(a==='stktab11'){tray.stkTab11=Number(k);return showPhone()}
     if(a==='stk11'&&!tray.pending&&sticker11(k)){push11(t,{me:true,text:'[sticker] '+k});tray.plus11=false;return showPhone()}
     if(a==='att11'&&!tray.pending){
         const ask={photo:'보낼 사진 설명',location:'보낼 장소',money:'보낼 금액'}[k];
@@ -1082,9 +1088,10 @@ async function phonePrompt11(who,t,mode,call){
         'Now: '+dateOf(s.now)+' '+fmt(s.now)+(s.place?'; the last scene was at '+s.place:'')+'.'
     ].filter(Boolean).join('\n\n');
     const systemPrompt='You are '+who+', '+(call?'on a voice call with '+user:'texting '+user)+'. This is you, not an assistant: sound exactly like the character. Keep their speech habits, vocabulary, sentence length, bluntness, sarcasm, insults or teasing, nicknames and punctuation as the card and the example dialogue show them. Never turn generically polite, gentle or helpful unless that is who you are; if you would snap, ignore, mock or flirt, do that. React to what was actually said, with your own mood and agenda.\n\n'+sheet+'\n\n'+
-        (call?'Write only what you say out loud next: one to three short spoken lines.':'Write only the texts you send next: one to three short texts, typed the way you type. A text may instead be "[photo] what it shows", "[voice] what you say in a voice message", "[location] a place", "[gift] a gift or coupon" or "[money] an amount", each only when it truly fits; a photo now and then, more often when asked for one. A text may also be "[sticker] name", one of these cute stickers: '+STICKERS.map(x=>x[0]+' ('+x[2]+')').join(', ')+'. Send stickers only if it suits how you text: a warm, playful or clingy texter may use them often, a reserved one rarely, and a blunt, curt or cold one never. To react to their last text with one emoji, add "react":"emoji".')+
+        (call?'Write only what you say out loud next: one to three short spoken lines.':'Write only the texts you send next: one to three short texts, typed the way you type. A text may instead be "[photo] what it shows", "[voice] what you say in a voice message", "[location] a place", "[gift] a gift or coupon" or "[money] an amount", each only when it truly fits; a photo now and then, more often when asked for one. A text may also be "[sticker] name", one of these cute stickers: '+STICKERS.map(x=>x[0]+' ('+x[2]+')').join(', ')+', or a pixel mood face: '+PIXELS.map(x=>x[0]).join(', ')+'. Send stickers only if it suits how you text: a warm, playful or clingy texter may use them often, a reserved one rarely, and a blunt, curt or cold one never. To react to their last text with one emoji, add "react":"emoji".')+
         '\nIn the thread, '+user+'\'s lines may also be [photo], [location], [sticker] or [money] (money already sent to you).'+
         '\nYou have your own life and are not waiting on '+user+': you may answer short, tease, change the subject or refuse. Remember the whole thread, and from the story only what you saw or were told.'+
+        (c.phoneScene!==false&&!s.quiet&&!s.talkLock?'\nRarely, and only when it truly fits who you are and how things stand right now (you decide to come over, call, meet up or turn up where '+user+' is), also add "scene":"one short English line saying what you do next". Most replies have none.':'')+
         (mode==='first'?'\nNobody asked you to write: you are reaching out to '+user+' first, right now, about something from your own day or something left hanging between you two.':'')+
         (call?'':'\nIf you would not answer right now (asleep, busy, sulking), return an empty list.')+
         '\nWrite the texts in '+lang+', in the way this character would really type in that language. No narration, no quotation marks, no name prefix.\nReturn JSON only: {"texts":["..."]}. Only if you propose a specific meeting, add "plan":["YYYY-MM-DD","HH:MM","short Korean title"].';
@@ -1136,6 +1143,14 @@ async function askPanel(action){
             push11(t,{text,call,plan:i===texts.length-1?proposal:undefined});
         });
         if(paid){remember('받은 송금');logCash(s,paid,'💸 '+who+'에게 받음');commit()}
+        // 연락하다 인물이 직접 움직이면(찾아옴 · 전화 · 만나자) 본편 답을 한 번 이어서 쓴다
+        const scene=cut(typeof obj?.scene==='string'?obj.scene:'',200);
+        if(scene&&c.phoneScene!==false&&!s.quiet&&!s.talkLock&&s.start){
+            s.phoneEvent={who,what:scene,turn:s.turns||0};
+            persist();
+            tell('💬 '+shown11(who)+' · 본편으로 이어져요');
+            setTimeout(()=>{if(active()&&s.phoneEvent&&!document.body.classList.contains('mx-gen'))ctx().executeSlashCommandsWithOptions?.('/trigger')},900);
+        }
     }catch{
         if(epoch===tray.epoch)tray.err11='답을 받지 못했어요. 보조 AI 연결을 확인하고 ‘답장 받기’를 눌러 주세요.';
     }finally{
@@ -1765,7 +1780,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.7.0';
+    root.dataset.version='0.7.1';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
@@ -2425,7 +2440,7 @@ function addTranslateButton(box, raw) {
 }
 
 function extraPage() {
-    return box(sideSettings()) + box('<h3>연락</h3>' + toggle('입력창 연락 버튼','independentPhone',c.independentPhone)+b('phone11','연락창 열기')+toggle('본문 속 연락 연출', 'phone', c.phone) + select('먼저 연락', 'contact', c.contact, [
+    return box(sideSettings()) + box('<h3>연락</h3>' + toggle('입력창 연락 버튼','independentPhone',c.independentPhone)+b('phone11','연락창 열기')+toggle('연락하다 본편 이어지기','phoneScene',c.phoneScene)+toggle('본문 속 연락 연출', 'phone', c.phone) + select('먼저 연락', 'contact', c.contact, [
         '없음',
         '가끔',
         '자주'
@@ -2488,6 +2503,7 @@ function moreHint() {
             자주: 'often'
         }[c.contact] || 'now and then') + '.' + (sms && !s.line ? ' Texts in ' + sms + '.' : '') : '',
         skipHint(),
+        s.phoneEvent ? 'Phone to scene: right after the texts above, ' + s.phoneEvent.who + ' acts: ' + s.phoneEvent.what + '. Continue the main story from that moment as a scene in the usual style.' : '',
         ...touchLines(s, c),
         ...phoneNotes(),
         !s.quiet && c.encounters ? 'Small, fitting moments that move the relationship are welcome.' : '',
@@ -3795,6 +3811,8 @@ function setup() {
             }
         }else apply(s, c, changes, Number(id),last);
         const touched = !replay && !view && !cont ? touchTurn(s, c) : null;
+        if (!replay && !view && !cont)
+            delete s.phoneEvent;
         if (!replay && !view && !cont && c.independentPhone !== false)
             deliverSms(changes.sms, Number(id));
         if (c.auto && reply.bad && !view)
