@@ -1756,7 +1756,8 @@ function render() {
     const conflict = legacy(), on = c.enabled && !conflict;
     document.body.classList.toggle('sp-layout', on && c.layout);
     document.body.classList.toggle('sp-live', on);
-    document.body.classList.toggle('sp-fold', fold);
+    // 판이 숨어 있으면(접었거나 첫 화면에서 닫았으면) 채팅을 판 자리만큼 좁히지 않는다
+    document.body.classList.toggle('sp-fold', activeChat ? fold : !welcome);
     document.body.dataset.spTheme = on ? currentTheme() : '기존';
     document.body.style.setProperty('--sp-size', c.size + 'px');
     Object.assign(document.body.dataset, {
@@ -1765,7 +1766,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.6.7';
+    root.dataset.version='0.6.8';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;

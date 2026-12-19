@@ -1,7 +1,7 @@
 // 연인의 손길 : 연인인 인물이 가끔 내 폰을 몰래 만진다. 코드가 정하고 AI는 부르지 않는다.
 // 연락처 이름 · 달력 · 쪽지 · 지갑 · 가방 · 약속에 실제로 남고, 다음 답에서 연인만 한 줄로 알게 된다.
 import { DAY, dateOf } from './time.js?v=0500';
-import { logCash, bagText } from './core.js';
+import { logCash, bagText } from './core.js?v=0602';
 
 export const LOVER = /연인|애인|사귀|커플|부부|결혼|약혼|lover|dating|couple|married|engaged/i;
 const BREAK = /헤어|이별|파혼|전 ?연인|전 ?애인|broke|ex-|former|separated/i;
