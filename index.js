@@ -732,13 +732,13 @@ const mxLine=(a,v)=>'<div class=mx11line><b>'+esc(a)+'</b><span>'+esc(v)+'</span
 function sceneCard(){
     return '<div class="mx11card sky11">'+fmt(s.now)+' · '+esc(localWeather(s.weather))+'<strong>'+esc(s.place||'장소 미정')+'</strong>'+b('route','동선')+(c.music?b('music11','♫ 추천곡'):'')+'</div>';
 }
-function partsPanel(p,body){
+function partsPanel(p,body,key='p.'){
     const field=body?'body':'wear',raw=p[field]||'';
     const items=raw.split(/[,，;·\n/]+/).map(t=>t.trim()).filter(Boolean);
     const idx=Math.min(tray.slot,Math.max(0,items.length-1)),part=items[idx]||'';
     const pos=body?(/머리|얼굴|눈|head|face/i.test(part)?[45,17]:/팔|손|hand|arm/i.test(part)?[15,79]:/무릎|다리|발|knee|leg|foot/i.test(part)?[55,117]:/가슴|배|등|chest/i.test(part)?[45,57]:null):(/바지|하의|치마|pants|skirt/i.test(part)?[69,126]:/신발|부츠|구두|shoe|boot/i.test(part)?[76,155]:/코트|재킷|coat|jacket/i.test(part)?[22,57]:/상의|셔츠|티셔츠|shirt/i.test(part)?[55,65]:null);
     const svg=body?'<svg viewBox="0 0 90 160"><g fill="#a6cbc5" stroke="#558d86"><circle cx="45" cy="17" r="13"/><path d="M38 31 22 38 8 86l9 4 14-34 2 26-6 66h13l5-54 5 54h13l-6-66 2-26 14 34 9-4-14-48-16-7Z"/></g>':'<svg viewBox="0 0 110 170"><path fill="none" stroke="#935f5e" stroke-width="2" d="M49 12a6 6 0 1 1 8 6v5L16 39h80L57 23"/><path fill="#263d5e" d="M32 84h46l6 67H61l-6-46-6 46H26Z"/><path fill="#506986" d="M36 28l19 12 19-12 5 67H31Z"/><path fill="#443944" d="M36 27 15 38 4 99l15 4 9-38-4 52 21 4 4-68ZM74 27l21 11 11 61-15 4-9-38 4 52-21 4-4-68Z"/><path fill="#312c31" d="M27 152h22v10H18q0-8 9-10M61 152h22q9 2 9 10H61Z"/>';
-    return '<div class=mx11split><div class="'+(body?'mx11body':'mx11coat')+'">'+svg+(pos?'<circle cx="'+pos[0]+'" cy="'+pos[1]+'" r="7" fill="#ca5575" stroke="white" stroke-width="2"/>':'')+'</svg></div><div>'+(body&&c.stats?mxLine(c.labels[0],p.hp)+mxMeter(p.hp,'#df7892'):'')+(items.map((v,i)=>b('part11:'+i,v,i===idx)).join('')||'아직 기록이 없어요.')+'</div></div>'+input(body?'몸 상태':'차림새','p.'+field,raw);
+    return '<div class=mx11split><div class="'+(body?'mx11body':'mx11coat')+'">'+svg+(pos?'<circle cx="'+pos[0]+'" cy="'+pos[1]+'" r="7" fill="#ca5575" stroke="white" stroke-width="2"/>':'')+'</svg></div><div>'+(body&&c.stats?mxLine(c.labels[0],p.hp)+mxMeter(p.hp,'#df7892'):'')+(items.map((v,i)=>b('part11:'+i,v,i===idx)).join('')||'아직 기록이 없어요.')+'</div></div>'+input(body?'몸 상태':'차림새',key+field,raw);
 }
 function inline(){
     const p=current(),other=s.persons[person<0?s.last||0:person]||s.persons[0];
@@ -750,7 +750,8 @@ function inline(){
         const all=s.bag.map(v=>bagItem(v)),idx=Math.min(tray.item,all.length-1),it=all[idx];
         html=pet('box')+'<div class=mx11grid>'+all.map((v,i)=>'<button data-act="pick11:'+i+'" class="'+(idx===i?'active':'')+'"><strong>'+(/열쇠|key/i.test(v.n)?'⚿':/음료|차$|커피|coffee/i.test(v.n)?'☕':/책|book/i.test(v.n)?'📖':/약|붕대|거즈/.test(v.n)?'✚':/옷|셔츠|코트/.test(v.n)?'👕':'📦')+'</strong>'+esc(v.n)+' ×'+v.q+'</button>').join('')+'</div>'+(it?mxLine(it.n,it.d||'설명 없음')+row(b('plusItem:'+idx,'＋'),b('drop:'+idx,it.q>1?'−':'제거')):'가방이 비어 있어요.')+row('<input id=sp-item maxlength=60 placeholder="물건 이름 · 설명"><input type=number id=sp-num min=1 value=1 aria-label="수량">',b('additem','추가'));break;
     }
-    case 'wear':html=partsPanel(p,false)+b('health','몸 상태');break;
+    // 지갑 · 가방 · 차림새는 어느 인물을 보고 있든 언제나 내 것
+    case 'wear':html=partsPanel(s.me,false,'me.');break;
     case 'health':
         html=partsPanel(p,true)+(c.moods?mxLine(c.labels[1],moodOf(p,s.now))+mxMeter(moodOf(p,s.now),'#619ec7'):'')+b('edit','세부 수치 수정');break;
     case 'relation':
@@ -763,7 +764,7 @@ function inline(){
     case 'cat':html=b('recount59','남은 대화로 수치 재계산 · 무료')+(person>=0?recoveryPanel(p):'')+mxLine(name()+' · 호감 / 신뢰',deltaText(p,'like')+' / '+deltaText(p,'trust'))+'<small>— 미수신 · ±0 변화 없음</small>'+catPanel();break;
     default:return '';
     }
-    return '<div class=mx11panel><header>'+(['health','wear'].includes(note)?esc(name())+' · ':'')+esc(({wallet:'지갑',bag:'가방',wear:'차림새',health:'몸과 기분',relation:'관계',route:'동선',music11:'추천곡',cat:'도우미'})[note])+b('close11','×')+'</header>'+html+'</div>';
+    return '<div class=mx11panel><header>'+(note==='health'?esc(name())+' · ':'')+esc(({wallet:'내 지갑',bag:'내 가방',wear:'내 차림새',health:'몸과 기분',relation:'관계',route:'동선',music11:'추천곡',cat:'도우미'})[note])+b('close11','×')+'</header>'+html+'</div>';
 }
 function patchTray(){
     const panel=$('sp-inline');
@@ -1350,7 +1351,7 @@ function home() {
         const idx=s.persons.indexOf(other);
         body=status61(-1,other)+(other?status61(idx,other):'');
     }
-    return tape + body + '<div class=sp-pockets>' + (c.money ? ib('wallet', 'wallet', '지갑' + (unit52() !== '원' && rate52() > 1 ? ' · 약 ' + Math.round(s.cash * rate52()).toLocaleString() + '원' : ''), s.cash.toLocaleString() + unit52()) + ib('bag', 'bag', '가방', '가방' + (s.bag.length ? ' ' + s.bag.length : '')) : '') + ib('wear', 'wear', '차림새', '차림새') + (c.assistant ? '<button type=button data-act=cat title="도우미">' + con('pocket', 'mx-cat') + '</button>' : '') + '</div><div id=sp-inline>' + inline() + '</div>';
+    return tape + body + '<div class=sp-pockets>' + (c.money ? ib('wallet', 'wallet', '지갑' + (unit52() !== '원' && rate52() > 1 ? ' · 약 ' + Math.round(s.cash * rate52()).toLocaleString() + '원' : ''), s.cash.toLocaleString() + unit52()) + ib('bag', 'bag', '가방', '가방' + (s.bag.length ? ' ' + s.bag.length : '')) : '') + ib('wear', 'wear', '내 차림새', '차림새') + (c.assistant ? '<button type=button data-act=cat title="도우미">' + con('pocket', 'mx-cat') + '</button>' : '') + '</div><div id=sp-inline>' + inline() + '</div>';
 }
 
 function walletSettings() {
@@ -1780,7 +1781,7 @@ function render() {
         mxFace: c.face,
         mxFont: c.font
     });
-    root.dataset.version='0.7.1';
+    root.dataset.version='0.7.2';
     const msg = twin ? '더 새 미트볼 X(' + twin + ')가 같이 켜져 있어서 이쪽은 쉬고 있어요. 확장 관리에서 이 폴더(' + myDir + ')를 지우거나 꺼 주세요.' : conflict ? '예전 버전이 켜져 있어서 지시와 화면이 겹치지 않게 기다리는 중이에요. 확장 관리에서 예전 버전을 끄고 새로고침해 주세요.' : '';
     gear.innerHTML = '<section><b>미트볼 X</b><p>' + msg + '</p>' + (conflict ? '' : b('enable', c.enabled ? '열기' : '다시 사용')) + '</section>';
     const shut = activeChat ? fold : !welcome;
@@ -3290,6 +3291,8 @@ async function change(e) {
             s.rules[Number(k.slice(4))] = v;
         else if (k.startsWith('x.'))
             current().ex[k.slice(2)] = clamp(v, 0, 100);
+        else if (k === 'me.wear')
+            s.me.wear = cut(v, 300);
         else if (k.startsWith('p.')) {
             const n = k.slice(2);
             if (n === 'mood')

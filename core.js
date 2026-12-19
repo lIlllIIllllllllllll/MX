@@ -388,7 +388,7 @@ export function prompt(s, c, ooc, pass, dice, recent) {
         if (c.plan)
             schema.push('event:[day as said (tomorrow, in 3 days, next Fri, 12-25…),AM/PM/any,Korean title,exact 24h HH:MM or null] for a plan, including agreed changes. Reuse the same title verbatim on reschedule. Return ALL dated commitments (including dated pledges) separately as event:[[...],[...]]. Never omit an explicit meeting time. promise:Korean pledge with no date (use only 비밀 지키기 for confidentiality, no details),kept:[listed promises just kept or dropped]');
         if (c.money)
-            schema.push('cash:signed change,item:[Korean name,qty change] (several: [[…],[…]])');
+            schema.push('cash:signed change to the user\'s own money only,item:[Korean name,qty change] only for things the user character gains or loses (several: [[…],[…]]); never other characters\' money or belongings');
         if (c.music)
             schema.push('song:real song title and artist matching scene when no song yet or scene changes');
         schema.push('people:[{name ("user" = user character),wear,body:condition if changed' + (c.art || c.thought ? ',feel:English expression label' : '') + (c.thought ? ',thought:short (under 40 characters) Korean private thought, present non-user characters only' : '') + (c.stats ? ',hp' + (c.extra.length ? ',ex:{' + c.extra.map(x => '"' + x.n + '"').join(',') + '}' : '') : '') + (c.relations ? ',like,trust (toward user),mine,faith (user toward them) as small changes,why:short Korean reason,stage:Korean relationship word' : '') + (c.moods ? ',mood:signed change -10..10' : '') + '}]; numbers are signed changes');
