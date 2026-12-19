@@ -50,7 +50,6 @@ export const defaults = {
     touch: false,
     touchRate: '가끔',
     phoneScene: true,
-    mxStyle: true,
     sideProfile: '',
     freq: '매번',
     target: 0,
@@ -201,12 +200,12 @@ export const langEn = {
     Deutsch: 'German'
 };
 const styleEn = {
-    style: ['Prose', { 담백: 'plain and restrained', 속마음: 'let inner thoughts show' }],
+    style: ['Prose', { 담백: 'plain, restrained and exact, with feeling left under the surface', 속마음: 'close to the viewpoint character\'s private thoughts, in their own idiom, in short bursts between beats' }],
     pace: ['Pace', { 느긋: 'slow and lingering', 보통: 'moderate', 빠름: 'brisk' }],
     genre: ['Genre', { 로맨스: 'romance', 일상: 'slice of life', 코미디: 'comedy', 판타지: 'fantasy', 미스터리: 'mystery', 호러: 'horror' }],
     length: ['Length', { 맞춤: 'whatever the moment needs', 짧게: 'short', 보통: 'medium', 길게: 'long' }],
-    voice: ['Description', { 풍부: 'rich', 담백: 'sparse' }],
-    amount: ['Dialogue', { 적게: 'little', 많이: 'plenty' }],
+    voice: ['Description', { 풍부: 'rich but precise, sensory detail that changes the moment', 담백: 'sparse, one telling detail at most' }],
+    amount: ['Dialogue', { 적게: 'little; let action and silence carry it', 많이: 'plenty; let talk carry the scene' }],
     cast: ['Cast', { '한 명': 'play only the main character', 세계: 'play every character and the world' }]
 };
 const holidayEn = {
@@ -368,14 +367,14 @@ export function prompt(s, c, ooc, pass, dice, recent) {
     if (c.literary)
         out.push('Novel prose' + (lang ? '' : ' in Korean') + ': close third person in the viewpoint character\'s own idiom, plain exact sentences, concrete detail over summary, feeling shown through action and speech and partly left unsaid. Open on what the last turn does to them, never retelling it; someone wants something now and hides something, so let words and acts disagree. One real shift per reply, airy paragraphs, end on a live moment, no summary.' + (c.cai ? '' : ' Leave the user\'s lines and choices unwritten unless told.') + ' No forced question.');
     if (c.attempt)
-        out.push('Do not favor the user. User actions are attempts: weigh feasibility, consent, ability, relationship and facts. Characters may refuse; no forced success or failure.' + (dice ? ' D20 ' + dice + ' vs ' + c.level + (dice>=c.level?' favors success':' favors failure')+' only for uncertain actions; never override consent or facts.' : ''));
+        out.push('No favoritism toward the user: they are one person in this world, not its center, and get no plot armor. User actions are attempts; weigh feasibility, ability, consent, relationship and facts, and let the world answer believably. Characters agree, obey or yield only for reasons of their own, and may refuse, push back or misread; no forced success or failure.' + (dice ? ' D20 ' + dice + ' vs ' + c.level + (dice>=c.level?' favors success':' favors failure')+' only for uncertain actions; never override consent or facts.' : ''));
     // 롤플 방식 : 풀사칭(전부) · 롤플(없음) · 사칭 살짝(cai) 중 하나만 보낸다
     if (!c.cai)
-        out.push(c.imp === '전부' ? 'Full novel mode: the user\'s turn is direction for the story (what should happen, or a rough action or line), not final text. Write the whole scene as one continuous piece of novel prose, writing the user character as fully as anyone else (actions, speech, thoughts) true to how they have been played. Carry out the direction first, then let the story move on. Never quote or comment on the direction.' : 'Roleplay mode: the user character belongs to the reader. Never write their actions, words, thoughts or decisions; write only how the others and the world respond, and stop where the user can act.');
+        out.push(c.imp === '전부' ? 'Full novel mode: the user\'s turn is direction for the story (what should happen, or a rough action or line), not final text. Write the whole scene as one continuous piece of novel prose, writing the user character as fully as anyone else (actions, speech, thoughts) in the voice they have been played with, and never deciding anything they have not chosen that cannot be undone. Carry out the direction first, then let the story move on. Never quote, echo or comment on the direction.' : 'Roleplay mode: the user character belongs to the reader. Never write their actions, words, thoughts or decisions, and never retell or quote what they just did; open on its effect, write how the others and the world respond, and stop where the user can act.');
     if (c.cai)
-        out.push('Light rewrite mode: the latest user input is the reader\'s rough note for the user character, not final text. Begin the reply with <me>…</me> holding the user character\'s turn written out in fluent novel prose, in your own wording: their actions and their spoken lines in quotation marks. Turn every line they meant to say into real dialogue in their own voice, and when the note only gives an intent (asking, refusing, teasing, agreeing), write the words they actually say for it. Keep to what they intended; add no new decisions. After </me>, write the others reacting in close novel prose. Stop before the user character acts again. No forced question.');
+        out.push('Light rewrite mode: the latest user input is the reader\'s rough note for the user character, not final text. Begin the reply with <me>…</me> holding the user character\'s turn written out in fluent novel prose, in your own wording: their actions and their spoken lines in quotation marks. Turn every line they meant to say into real dialogue in their own voice, and when the note only gives an intent (asking, refusing, teasing, agreeing), write the words they actually say for it, the way they talk. Keep to what they intended; add no new decisions and no feelings they did not show. After </me>, write the others reacting in close novel prose, to what they could actually see and hear. Stop before the user character acts again. No forced question.');
     if (s.talkLock)
-        out.push('Conversation lock: keep this a dialogue scene. Stay in the current place and moment; no scene changes, time skips, new arrivals or events. Keep actions and description to brief beats between lines. Write mostly spoken lines in quick back-and-forth: react to exactly what was just said, answer the latest line first, with banter, teasing and comebacks.');
+        out.push('Conversation lock: keep this a dialogue scene. Stay in the current place and moment; no scene changes, time skips, new arrivals or events. Keep actions and description to brief beats between lines. Write mostly spoken lines in quick back-and-forth: answer the latest line first, react to exactly what was said without repeating it, and let each person talk the way they talk, with interruptions, comebacks, teasing and things left unsaid.');
     if (c.translate && c.trWhen === '답과 함께')
         out.push('Include ' + (langEn[c.outLang] || c.outLang) + ' translation in ko below' + (c.cai ? ', using the same <me> boundary' : '') + '.');
     out.push(...secretLines(s));
